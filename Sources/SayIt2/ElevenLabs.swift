@@ -21,6 +21,8 @@ final class ElevenLabsStream: Transcriber {
     private var partial = ""
     private var sent = 0
     private var lastCommit = 0
+    private var wireSent = 0        // bytes on the wire, including padding; Scribe counts these
+    private var wireCommitted = 0   // wireSent at the last commit this client sent
     private var pendingCommit: Int?
     private var rollingTimeout: Task<Void, Never>?
     private var retryCommit: Task<Void, Never>?
@@ -129,6 +131,21 @@ final class ElevenLabsStream: Transcriber {
         }
         guard let json = try? JSONSerialization.data(withJSONObject: message) else { return }
         send(.string(String(decoding: json, as: UTF8.self)))
+        wireSent += audio.count
+        if commit { wireCommitted = wireSent }
+    }
+
+    /// Scribe rejects a commit with less than 0.3 s of uncommitted audio (`commit_throttled`)
+    /// and closes the session, so a final commit is topped up with silence. In automatic mode the
+    /// server commits on its own and its boundary is unknown, so a full 0.3 s is added.
+    private func commitFinal() {
+        let minimum = 3 * Provider.elevenlabs.frameBytes
+        var uncommitted = automatic ? 0 : wireSent - wireCommitted
+        while uncommitted < minimum {
+            sendChunk(Data(count: Provider.elevenlabs.frameBytes), commit: false)
+            uncommitted += Provider.elevenlabs.frameBytes
+        }
+        sendChunk(Data(), commit: true)
     }
 
     override func finish() {
@@ -151,7 +168,7 @@ final class ElevenLabsStream: Transcriber {
         stopCommitSent = true
         if lastCommit < sent {
             pendingCommit = sent
-            sendChunk(Data(), commit: true)
+            commitFinal()
         }
     }
 
@@ -179,7 +196,7 @@ final class ElevenLabsStream: Transcriber {
         retryCommit = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(1200))
             guard !Task.isCancelled, let self, self.pendingCommit != nil else { return }
-            self.sendChunk(Data(), commit: true)
+            self.commitFinal()
         }
     }
 
@@ -209,6 +226,10 @@ final class ElevenLabsStream: Transcriber {
         case "committed_transcript":
             if text.isEmpty, !partial.isEmpty {
                 // An empty commit cannot confirm words, or release their audio for replay.
+                // Ask once more; after a second empty answer, keep the live words as the fallback.
+                if finishing, finishRetried {
+                    return end(Problem(message: "ElevenLabs did not confirm the final text", retryable: false, errorType: "finish_timeout"))
+                }
                 retryStopCommit()
                 return
             }
@@ -248,8 +269,9 @@ final class ElevenLabsStream: Transcriber {
             span?.addEvent(name: "commit_throttled")
             Telemetry.event("ElevenLabs commit throttled", severity: .warn, span: span)
             if finishing, stopCommitSent {
-                retryStopCommit()
-                return
+                // Scribe closes the session after this, and replaying the same audio repeats it.
+                // End here so the words recognized so far are kept instead of retried away.
+                return end(Problem(message: "ElevenLabs did not confirm the final text", retryable: false, errorType: "commit_throttled"))
             }
             rollingTimeout?.cancel()
             pendingCommit = nil

@@ -63,6 +63,9 @@ file directly. Saved changes apply on the next dictation.
   Manual commits are the default. Voice activity and turn prediction segment text on the
   server. If an automatic stream drops after a commit, SayIt2 inserts the recognized text
   without replaying the audio, since the service does not give an exact replay boundary.
+  Scribe needs at least 0.3 s of new audio for the final commit, so SayIt2 adds silence to
+  very short dictations. If Scribe still rejects the final commit, SayIt2 inserts the words
+  it recognized instead of retrying.
   The Settings page exposes the realtime options, including model, language, segmentation,
   keyterms, and metadata. Leave the primary language blank for automatic detection; set it
   to `en` for English or `fa` for Persian if you want one language. Use multilingual mode

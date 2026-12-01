@@ -118,7 +118,9 @@ dictation in the ChatGPT desktop app.
   and server-side editing are separate and labeled in the provider settings.
 - On stop, ChatGPT waits for `transcript.final` and session close; Deepgram sends `CloseStream`
   and waits for final results followed by `Metadata`; ElevenLabs asks for a final commit and
-  waits for `committed_transcript` and any enabled edit or redaction. Scribe automatic modes
+  waits for `committed_transcript` and any enabled edit or redaction. The final commit is
+  topped up with silence to Scribe's 0.3 s minimum, and a rejected final commit ends the
+  dictation with the words recognized so far instead of a retry. Scribe automatic modes
   also allow a short drain for a racing segment. A missing final has a bounded wait and uses
   the best available text as an error fallback, never as a confirmed final.
 - Insertion uses Unicode key events, never the clipboard, and goes to the text field that had
@@ -228,6 +230,11 @@ Measured with synthetic speech and one public-domain Persian clip, not a real vo
   a fatal `codex_dictation_usage_limit_reached` error marked not retryable, then refuses new
   connections with HTTP 403 and an empty body. Seen on a free plan account; the server gives no
   reset time, and the Codex usage endpoint does not report this limit.
+- Scribe answers a commit with less than 0.3 s of uncommitted audio with `commit_throttled`
+  ("You need at least 0.3s of uncommitted audio before committing") and closes the session
+  with code 1000. Padding frames count toward it. Seen from 2026-12-01 on a 0.18 s dictation
+  and on a second commit sent after an empty `committed_transcript`; replaying the same audio
+  failed the same way on every retry. Commits under 0.3 s were accepted before that date.
 - OpenAI's sign-in page accepts codex's client id and `localhost:1455` redirect with any
   `originator`; SayIt2 sends `codex_cli_rs`. Port 1455 is shared with `codex login`.
 
