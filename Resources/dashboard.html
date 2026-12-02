@@ -847,6 +847,10 @@
             <input type="number" data-key="text.insert_timeout" min="1" step="1" placeholder="60">
             <span class="hint">How long finished text waits for the field where you started dictating. After that, or when you start another dictation, it is discarded.</span>
           </label>
+          <label class="field">Hold Release Debounce (ms)
+            <input type="number" data-key="hotkey.release_debounce_ms" min="0" max="1000" step="10" placeholder="100">
+            <span class="hint">How long Right Option must stay released in hold mode before stopping, so brief key bounces do not split a recording. Set 0 to disable.</span>
+          </label>
         </div>
       </div>
     </div>

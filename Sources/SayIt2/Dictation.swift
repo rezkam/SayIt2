@@ -24,6 +24,7 @@ final class Dictation {
     var onEnd: ((String?) -> Void)?
 
     private let config: Config
+    var releaseDebounce: TimeInterval { config.releaseDebounce }
     private var provider: Provider { config.provider }
     private let typist: Typist
     private let job: Typist.Job
@@ -48,6 +49,7 @@ final class Dictation {
     private var finishedMono: UInt64?
     private var attempts = 0
     private var sawKeyDown = false
+    private var keyUpSince: Date?
     private var captured = 0        // audio bytes recorded, for the log
     private var ended = false
     // Streaming signals for the dictation span.
@@ -129,20 +131,27 @@ final class Dictation {
     }
 
     /// The user finished speaking: close the microphone and wait for the remaining text.
-    func stop() {
+    func stop(afterReleaseDelay delay: TimeInterval = 0) {
         guard isRecording else { return }
         isRecording = false
-        stoppedAt = Date()
+        stoppedAt = delay > 0 ? Date().addingTimeInterval(-delay) : Date()
         shownAtStop = shown
         span.addEvent(name: "recording_stopped")
         onStopped?()
         // The end of the last word is still travelling through the audio buffers when the key
         // is released, so the microphone stays open a moment longer.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-            guard let self, self.capturing else { return }
-            self.capturing = false
-            self.span.addEvent(name: "mic_stopped")
-            self.mic.stop()
+        let remaining = max(0, 0.2 - delay)
+        if remaining == 0 {
+            capturing = false
+            span.addEvent(name: "mic_stopped")
+            mic.stop()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + remaining) { [weak self] in
+                guard let self, self.capturing else { return }
+                self.capturing = false
+                self.span.addEvent(name: "mic_stopped")
+                self.mic.stop()
+            }
         }
     }
 
@@ -223,11 +232,19 @@ final class Dictation {
         if capturing { mic.checkHealth() }
         if isRecording, !handsFree {
             // Safety net for a missed release event in hold mode. It only acts once it has
-            // seen the key reported as down, so it can never end a recording by mistake.
+            // seen the key reported as down and kept up past the release debounce, so it
+            // never defeats debouncing or ends a recording by mistake.
             if CGEventSource.keyState(.combinedSessionState, key: Hotkey.keyCode) {
                 sawKeyDown = true
+                keyUpSince = nil
             } else if sawKeyDown {
-                stop()
+                let now = Date()
+                let since = keyUpSince ?? now
+                keyUpSince = since
+                let elapsed = now.timeIntervalSince(since)
+                if elapsed >= config.releaseDebounce {
+                    stop(afterReleaseDelay: elapsed)
+                }
             }
         }
         if previewShortenedAt != nil { paintPreview() }

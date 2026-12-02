@@ -29,10 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
 
         hotkey.recording = { [weak self] in (self?.recording != nil, self?.recording?.handsFree ?? false) }
+        hotkey.releaseDebounce = { [weak self] in self?.recording?.releaseDebounce ?? 0 }
         hotkey.onPrepare = { [weak self] in self?.prepareCapture() }
         hotkey.onAbandonPreparation = { [weak self] in self?.abandonCapture() }
         hotkey.onStart = { [weak self] handsFree in self?.start(handsFree: handsFree) }
-        hotkey.onStop = { [weak self] in self?.recording?.stop() }
+        hotkey.onStop = { [weak self] delay in self?.recording?.stop(afterReleaseDelay: delay) }
         hotkey.onCancel = { [weak self] in self?.recording?.cancel() }
         hotkey.onEscape = { [weak self] in self?.recording?.discard() }
         typist.onChange = { [weak self] in self?.refresh() }

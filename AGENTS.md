@@ -70,7 +70,10 @@ dictation in the ChatGPT desktop app.
 **Hotkey**
 - Right Option is the only shortcut. Hold to dictate, release to finish. Double-tap for
   hands-free, tap once more to finish. Timings follow ChatGPT's desktop app: 100 ms to confirm
-  a hold, 400 ms between the taps of a double-tap. The microphone starts opening on key-down.
+  a hold, 400 ms between the taps of a double-tap. Hold-mode releases wait for
+  `hotkey.release_debounce_ms` (100 ms by default, 0 to disable) before ending the recording so
+  brief key bounces do not split a dictation, keeping the 200 ms post-release mic tail unchanged.
+  The microphone starts opening on key-down.
   Opening audio stays in memory until the gesture is confirmed; an unconfirmed tap or Option
   shortcut discards it without contacting a transcription provider. The recording pill and
   menu bar bars appear only after the dictation has buffered microphone audio.

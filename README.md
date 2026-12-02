@@ -74,7 +74,8 @@ file directly. Saved changes apply on the next dictation.
   replace Scribe's punctuation. Provider-side logging is separate from local telemetry;
   zero retention may require an enterprise plan.
 
-**Settings → General** holds settings shared across providers, including Typing Wait and
+**Settings → General** holds settings shared across providers, including Typing Wait, Hold Release
+Debounce (`hotkey.release_debounce_ms`, 100 ms by default), and
 one list of **Shared Vocabulary Hints** for models that support them.
 Enter one word or phrase per line, or repeat `vocabulary.hint = example term` in the config.
 SayIt2 sends the list to Deepgram Nova-3 and its older keyword-capable models, and to

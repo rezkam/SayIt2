@@ -89,6 +89,8 @@ struct Config {
     var telemetryTranscripts = false
     /// Seconds finished text waits for its text field to have focus again before it is discarded.
     var insertTimeout: TimeInterval = 60
+    /// Seconds a hold-mode Right Option release must last before ending the recording.
+    var releaseDebounce: TimeInterval = 0.1
 
     static let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/sayit2/config")
 
@@ -110,6 +112,8 @@ struct Config {
                 config.vocabularyHints.append(value)
             } else if key == "text.insert_timeout" {
                 if let seconds = TimeInterval(value), seconds > 0 { config.insertTimeout = seconds }
+            } else if key == "hotkey.release_debounce_ms" {
+                if let ms = TimeInterval(value), (0...1000).contains(ms) { config.releaseDebounce = ms / 1000 }
             } else if key == "telemetry.transcripts" {
                 config.telemetryTranscripts = value.lowercased() == "true"
             } else if let dot = key.firstIndex(of: "."), let provider = Provider(rawValue: String(key[..<dot])), provider != .chatgpt {
@@ -193,6 +197,11 @@ struct Config {
     # when the text is ready, it waits this many seconds for that field, then the text is
     # discarded. Starting another dictation also discards text that is still waiting.
     text.insert_timeout = 60
+
+    # ---------- Hotkey ----------
+    # Milliseconds a hold-mode Right Option release must last before ending the recording.
+    # Filters brief key bounces without splitting a dictation. Set 0 to disable.
+    hotkey.release_debounce_ms = 100
 
     # ---------- Deepgram ----------
     deepgram.api_key =

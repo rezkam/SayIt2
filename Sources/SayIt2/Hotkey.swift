@@ -12,16 +12,19 @@ final class Hotkey {
     var onPrepare: (() -> Void)?
     var onAbandonPreparation: (() -> Void)?
     var onStart: ((_ handsFree: Bool) -> Void)?
-    var onStop: (() -> Void)?
+    var onStop: ((_ releaseDelay: TimeInterval) -> Void)?
     var onCancel: (() -> Void)?
     var onEscape: (() -> Void)?
     /// Whether a recording is running, and whether it is hands-free.
     var recording: () -> (active: Bool, handsFree: Bool) = { (false, false) }
+    /// Seconds a hold-mode release must last before ending the recording.
+    var releaseDebounce: () -> TimeInterval = { 0 }
 
     private var monitor: Any?
     private var isDown = false
     private var startedHandsFree = false    // this press started hands-free, so its release means nothing
     private var pendingStart: DispatchWorkItem?
+    private var pendingStop: DispatchWorkItem?
     private var lastTap: Date?
 
     /// Starts listening. Needs Accessibility permission; without it macOS delivers no key events.
@@ -41,16 +44,23 @@ final class Hotkey {
                 down ? pressed() : released()
             }
         } else if event.type == .keyDown, event.keyCode == Self.escape, recording().active {
+            cancelPendingStop()
             onEscape?()
         } else if event.type == .keyDown, isDown {
             otherKey()
         }
     }
 
+    private func cancelPendingStop() {
+        pendingStop?.cancel()
+        pendingStop = nil
+    }
+
     private func pressed() {
+        cancelPendingStop()
         let state = recording()
         if state.active {
-            if state.handsFree { onStop?() }
+            if state.handsFree { onStop?(0) }
             return
         }
         let handsFree = lastTap.map { Date().timeIntervalSince($0) <= 0.4 } ?? false
@@ -79,12 +89,25 @@ final class Hotkey {
             lastTap = Date()
             onAbandonPreparation?()
         } else if recording() == (true, false) {
-            onStop?()
+            let delay = max(0, releaseDebounce())
+            if delay == 0 {
+                onStop?(0)
+            } else {
+                cancelPendingStop()
+                let stop = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.pendingStop = nil
+                    if self.recording() == (true, false) { self.onStop?(delay) }
+                }
+                pendingStop = stop
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: stop)
+            }
         }
     }
 
     /// Another key while Right Option is down: the user is typing a symbol, not dictating.
     private func otherKey() {
+        cancelPendingStop()
         lastTap = nil
         if let pendingStart {
             pendingStart.cancel()
