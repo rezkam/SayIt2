@@ -8,6 +8,13 @@ const OBS_PROVIDERS = {
   deepgram: { name: "Deepgram", color: "#38bdf8" },
   elevenlabs: { name: "ElevenLabs", color: "#f472b6" },
 };
+// Display names by model identifier. A model not listed here shows its identifier.
+const MODEL_NAMES = {
+  "gpt-realtime-whisper": "GPT-Realtime-Whisper",
+  "nova-3": "Nova-3", "nova-3-medical": "Nova-3 Medical", "nova-3-pharma": "Nova-3 Pharma",
+  "scribe_v3_live": "Scribe v3 Live", "scribe_v2_realtime": "Scribe v2 Realtime",
+};
+const modelName = id => MODEL_NAMES[id] || id;
 const OBS_MIN_N = 5;   // fewer samples than this per provider are shown but never ranked
 const obs = {
   page: "overview", range: 7, providers: new Set(Object.keys(OBS_PROVIDERS)),
@@ -113,7 +120,7 @@ const NOISE = { low: "Low noise", moderate: "Some noise", high: "High noise", we
 const PALETTE = ["#a3e635", "#fb923c", "#c084fc", "#2dd4bf", "#60a5fa", "#f87171", "#facc15", "#e879f9"];
 const DIMS = {
   provider: { label: "Provider", key: s => s.provider || "unknown", order: Object.keys(OBS_PROVIDERS) },
-  model: { label: "Model", key: s => (OBS_PROVIDERS[s.provider]?.name || s.provider || "unknown") + " " + (s.model || "default") },
+  model: { label: "Model", key: s => (OBS_PROVIDERS[s.provider]?.name || s.provider || "unknown") + " " + (s.model ? modelName(s.model) : "default") },
   mic: { label: "Microphone", key: s => s.mic_type || "unknown" },
   noise: { label: "Noise", key: s => s.noise || "unknown", order: Object.keys(NOISE), name: k => NOISE[k] || k },
   language: { label: "Language", key: s => s.language || "unknown" },
@@ -481,7 +488,7 @@ function sessionTable(rows) {
   if (!rows.length) return '<div class="muted mono">NO DICTATIONS MATCH</div>';
   return '<div class="table-scroll"><table class="grid"><thead><tr><th class="left">Time</th><th class="left">Provider</th><th class="left">Outcome</th><th>Audio</th><th>Connect</th><th>First words</th><th>Release to text</th><th>Total</th><th>Attempts</th><th>Rewrites</th><th class="left">Input</th><th>Words</th></tr></thead><tbody>' +
     rows.map(s => '<tr class="click' + (s.trace_id === obs.trace ? ' sel' : '') + '" data-trace="' + esc(s.trace_id) + '"><td class="left">' + esc(fmtWhen(s.t)) + '</td>' +
-      '<td class="left">' + opLabel(s.provider) + (s.model ? '<span class="n">' + esc(s.model) + '</span>' : '') + '</td>' +
+      '<td class="left">' + opLabel(s.provider) + (s.model ? '<span class="n" title="' + esc(s.model) + '">' + esc(modelName(s.model)) + '</span>' : '') + '</td>' +
       '<td class="left ' + (s.outcome === "failed" ? "bad" : s.outcome === "completed" ? "good" : "muted") + '">' + esc(s.outcome) + (s.error_type ? '<span class="n">' + esc(s.error_type) + '</span>' : '') + '</td>' +
       '<td>' + fmtS(s.audio_s) + '</td><td>' + fmtS(s.connect_s) + '</td><td>' + fmtS(s.first_text_s) + '</td><td>' + fmtS(s.release_s) + '</td><td>' + fmtS(s.duration_s) + '</td>' +
       '<td class="' + (s.attempts > 1 ? "warn" : "") + '">' + s.attempts + '</td>' +
@@ -550,7 +557,7 @@ function traceHtml(traceId, spans, events, logs) {
   const sel = spans.find(s => s.span_id === obs.traceSpan) || root;
   const attrs = Object.entries(sel.attrs).sort().map(([k, v]) => '<tr><td class="left">' + esc(k) + '</td><td class="left wrap">' + esc(typeof v === "number" && !Number.isInteger(v) ? String(Number(v.toPrecision(4))) : String(v)) + '</td></tr>').join("");
   const ownEvents = events.filter(e => e.span_id === sel.span_id).map(e => '<tr><td class="left">+' + fmtS(e.t - t0) + '</td><td class="left">' + esc(e.name) + (Object.keys(e.attrs).length ? ' <span class="muted">' + esc(JSON.stringify(e.attrs)) + '</span>' : '') + '</td></tr>').join("");
-  return '<div class="panel-head"><div class="day-detail-title">' + opLabel(provider) + ' ' + esc(root.attrs["gen_ai.request.model"] || "") + ' // ' + esc(fmtWhen(t0)) + '</div>' +
+  return '<div class="panel-head"><div class="day-detail-title">' + opLabel(provider) + ' ' + esc(modelName(root.attrs["gen_ai.request.model"] || "")) + ' // ' + esc(fmtWhen(t0)) + '</div>' +
     '<div class="row"><span class="muted mono small">' + esc(traceId) + '</span><button type="button" class="btn small" data-close-trace>Close</button></div></div>' +
     '<div class="flow">' + flow.join('<span class="arrow">&rarr;</span>') + '</div>' + rows +
     '<div class="grid-2 trace-info"><div><h3>' + esc((SPAN_LABEL[sel.name] || sel.name).toUpperCase()) + ' ATTRIBUTES' + (sel.status_message ? ' <span class="bad">' + esc(sel.status_message) + '</span>' : '') + '</h3>' +

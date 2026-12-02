@@ -1023,14 +1023,19 @@ const levelFor = (val, t) => val <= 0 ? 0 : 1 + t.slice(0, 3).filter(x => val > 
 function kpisHtml(items) {
   return items.map(k => '<div class="kpi"><div class="label">' + esc(k.label) + '</div><div class="val">' + esc(k.val) + '</div><div class="sub">' + esc(k.sub) + '</div></div>').join("");
 }
-function barsHtml(entries, totalSec, alt) {
+// A usage key such as "deepgram/nova-3": the model's display name, then the key itself.
+function modelLabel(e) {
+  const name = MODEL_NAMES[e.key.slice(e.key.indexOf("/") + 1)];
+  return name ? esc(name) + ' <span class="v">' + esc(e.key) + '</span>' : esc(e.key);
+}
+function barsHtml(entries, totalSec, alt, label = e => esc(e.key)) {
   if (!entries.length) return '<div class="muted mono">NO DATA</div>';
   const maxVal = Math.max(...entries.map(e => num(e.seconds)), 1);
   return entries.map(e => {
     const s = num(e.seconds), pct = totalSec > 0 ? Math.round((s / totalSec) * 100) : 0;
     const w = Math.max(2, Math.round((s / maxVal) * 100));
     const wp = num(e.words) ? " &middot; " + fmtNum(e.words) + "w" : "";
-    return '<div class="bar-row"><div class="bar-meta"><span>' + esc(e.key) + '</span>' +
+    return '<div class="bar-row"><div class="bar-meta"><span>' + label(e) + '</span>' +
       '<span class="v">' + fmtDuration(s) + ' (' + pct + '%) &middot; ' + fmtNum(e.recordings) + ' rec' + wp + '</span></div>' +
       '<div class="bar-track"><div class="bar-fill' + (alt ? ' alt' : '') + '" style="width:' + w + '%"></div></div></div>';
   }).join("");
@@ -1091,7 +1096,7 @@ function renderDayDetail(key, day, allActive) {
     { label: "Peak Hour", val: topHour ? (topHour.label + ":00") : "N/A", sub: topHour ? (fmtDuration(topHour.seconds) + ", " + fmtNum(topHour.recordings) + " rec") : "Not tracked" },
   ]);
 
-  let panels = '<div class="day-panel"><h3>Models</h3>' + barsHtml(models, sec, false) + '</div>' +
+  let panels = '<div class="day-panel"><h3>Models</h3>' + barsHtml(models, sec, false, modelLabel) + '</div>' +
                '<div class="day-panel"><h3>Languages</h3>' + barsHtml(langs, sec, true) + '</div>';
   if (apps.length) panels += '<div class="day-panel"><h3>Apps</h3>' + barsHtml(apps, sec, false) + '</div>';
   if (triggers.length) panels += '<div class="day-panel"><h3>Trigger Mode</h3>' + barsHtml(triggers, sec, true) + '</div>';
@@ -1233,7 +1238,7 @@ function renderStats() {
     : '<span class="muted mono">NO HOURLY BREAKDOWN RECORDED YET</span>';
   document.getElementById("hours-chart").innerHTML = hoursHtml(byHour, peakSet, metricValue);
 
-  document.getElementById("by-model").innerHTML = barsHtml(Object.values(byModel).sort((a,b) => b.seconds - a.seconds), totSec, false);
+  document.getElementById("by-model").innerHTML = barsHtml(Object.values(byModel).sort((a,b) => b.seconds - a.seconds), totSec, false, modelLabel);
   document.getElementById("by-lang").innerHTML = barsHtml(Object.values(byLang).sort((a,b) => b.seconds - a.seconds), totSec, true);
   document.getElementById("by-dow").innerHTML = barsHtml(byDow, totSec, false);
   const apps = Object.values(byApp).sort((a,b) => b.seconds - a.seconds);

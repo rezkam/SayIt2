@@ -20,11 +20,12 @@ enum Provider: String, CaseIterable {
         }
     }
     var modelParameter: String { self == .elevenlabs ? "model_id" : "model" }
-    /// ChatGPT's stream takes no model: its name is the one the ChatGPT app's feature flags gave
-    /// for streaming dictation, kept here only to label telemetry and usage.
+    /// The model identifier. ChatGPT's stream takes no model: its identifier is short for the one
+    /// the ChatGPT app's feature flags gave for streaming dictation, and only labels telemetry
+    /// and usage. The dashboard holds the display names.
     var defaultModel: String? {
         switch self {
-        case .chatgpt: "gpt-realtime-whisper-dictation-chatgpt-ev3"
+        case .chatgpt: "gpt-realtime-whisper"
         case .deepgram: "nova-3"
         case .elevenlabs: "scribe_v3_live"
         }

@@ -167,7 +167,8 @@ dictation in the ChatGPT desktop app.
   as exemplar), with the views `sessions` (one row per dictation), `streams` (one per
   connection), and `series`. Anyone can query it with `sqlite3`.
 - Daily usage in `~/.local/share/sayit2/usage_stats.json` (per day, by model, language, hour,
-  trigger, and app; never pruned).
+  trigger, and app; never pruned). Models are stored by identifier (`provider/model`, such as
+  `deepgram/nova-3`); the dashboard shows each with its display name beside the identifier.
 - **Dashboard…** and **Settings…** in the menu start a loopback-only HTTP server
   (`Dashboard.swift`, on `127.0.0.1` with per-launch token, Host, and Origin checks) serving
   `Resources/dashboard.html` with four tabs: Stats (live `usage_stats.json`), Recent (all kept
@@ -216,7 +217,8 @@ Measured with synthetic speech and one public-domain Persian clip, not a real vo
   replays are capped near 3.2x.
 - ChatGPT model: no dictation request or response names one. The feature flags sent to the
   ChatGPT app named `gpt-realtime-whisper-dictation-chatgpt-ev3` for streaming dictation, so
-  telemetry and usage label ChatGPT sessions with it. That the server uses it is inferred.
+  telemetry and usage label ChatGPT sessions `gpt-realtime-whisper`. That the server uses it
+  is inferred.
 - Deepgram: `linear16` 16 kHz mono binary frames. `interim_results=false` (the default) gives
   no live text. `language=multi` with hints `en` and `fa` detected both. Finals sometimes miss
   words at stretch boundaries, not repeatable run to run. Replays run at about 1.3x real time.
