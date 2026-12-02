@@ -231,9 +231,11 @@ enum Credentials {
 private final class SignInCallback: @unchecked Sendable {
     let state: String
     private let page: URL
-    private let queue = DispatchQueue(label: "sayit2.signin")
-    private var listener: NWListener?   // on `queue`
-    private var done = false            // on `queue`
+    private static let queue = DispatchQueue(label: "sayit2.signin")
+    private static var activeListener: NWListener?  // on `queue`
+    private static var pendingStart: (() -> Void)?  // on `queue`
+    private var listener: NWListener?               // on `queue`
+    private var done = false                        // on `queue`
     private let onResult: @Sendable (Result<String, Problem>) -> Void
 
     init(state: String, page: URL, onResult: @escaping @Sendable (Result<String, Problem>) -> Void) {
@@ -243,29 +245,55 @@ private final class SignInCallback: @unchecked Sendable {
     }
 
     func start() {
-        queue.async { [self] in
-            let params = NWParameters.tcp
-            params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: 1455)
-            guard let listener = try? NWListener(using: params) else { return finish(.failure(Self.busy)) }
-            self.listener = listener
-            listener.stateUpdateHandler = { [weak self] state in
-                guard let self else { return }
-                switch state {
-                case .ready: DispatchQueue.main.async { NSWorkspace.shared.open(self.page) }
-                case .failed, .waiting: self.finish(.failure(Self.busy))
-                default: break
-                }
-            }
-            listener.newConnectionHandler = { [weak self] conn in self?.accept(conn) }
-            listener.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + 600) { [weak self] in
-                self?.finish(.failure(Problem(message: "ChatGPT sign-in timed out", retryable: false, errorType: "signin_timeout")))
+        Self.queue.async { [self] in
+            guard !done else { return }
+            if Self.activeListener != nil {
+                Self.pendingStart = { [weak self] in self?.bind() }
+            } else {
+                bind()
             }
         }
     }
 
+    /// Called on `Self.queue` once no earlier listener holds port 1455.
+    private func bind() {
+        guard !done else { return }
+        let params = NWParameters.tcp
+        params.allowLocalEndpointReuse = true
+        params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: 1455)
+        guard let listener = try? NWListener(using: params) else { return finish(.failure(Self.busy)) }
+        self.listener = listener
+        Self.activeListener = listener
+        listener.stateUpdateHandler = { [weak self, weak listener] state in
+            if case .cancelled = state {
+                if let listener, Self.activeListener === listener {
+                    Self.activeListener = nil
+                    let next = Self.pendingStart
+                    Self.pendingStart = nil
+                    next?()
+                }
+                return
+            }
+            guard let self else { return }
+            switch state {
+            case .ready:
+                guard !self.done else { return }
+                DispatchQueue.main.async { NSWorkspace.shared.open(self.page) }
+            case .failed, .waiting:
+                self.finish(.failure(Self.busy))
+            default:
+                break
+            }
+        }
+        listener.newConnectionHandler = { [weak self] conn in self?.accept(conn) }
+        listener.start(queue: Self.queue)
+        Self.queue.asyncAfter(deadline: .now() + 600) { [weak self] in
+            self?.finish(.failure(Problem(message: "ChatGPT sign-in timed out", retryable: false, errorType: "signin_timeout")))
+        }
+    }
+
     func cancel() {
-        queue.async { [self] in
+        Self.queue.async { [self] in
             done = true
             listener?.cancel()
             listener = nil
@@ -276,7 +304,7 @@ private final class SignInCallback: @unchecked Sendable {
                                       retryable: false, errorType: "signin_port_busy")
 
     private func accept(_ conn: NWConnection) {
-        conn.start(queue: queue)
+        conn.start(queue: Self.queue)
         conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, _, _ in
             guard let self else { return conn.cancel() }
             let line = data.flatMap { String(data: $0, encoding: .utf8) }?.split(separator: "\r\n").first ?? ""

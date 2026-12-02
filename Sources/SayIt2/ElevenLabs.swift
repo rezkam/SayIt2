@@ -284,6 +284,12 @@ final class ElevenLabsStream: Transcriber {
             pendingCommit = nil
             nextRollingCommit = Date().addingTimeInterval(1.2)
             requestStopCommit()
+        case "warning":
+            let detail = (message["warning"] as? String ?? message["message"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let note = String(detail.prefix(240))
+            span?.addEvent(name: "provider_warning", attributes: note.isEmpty ? [:] : ["message": .string(note)])
+            Telemetry.event("ElevenLabs warning\(note.isEmpty ? "" : ": \(note)")", severity: .warn, span: span)
+            return
         case "auth_error", "quota_exceeded", "unaccepted_terms", "invalid_request", "input_error", "chunk_size_exceeded":
             return fail(type, detail: message["error"] as? String, retryable: false)
         case "insufficient_audio_activity":

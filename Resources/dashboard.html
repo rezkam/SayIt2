@@ -1289,12 +1289,12 @@ let signInPoll = null;
 function applyChatGPT(c = {}) {
   document.getElementById("chatgpt-account-state").textContent =
     c.signingIn ? "WAITING FOR BROWSER" : c.signedIn ? "SIGNED IN" : "SIGNED OUT";
+  const problem = !c.signingIn && c.problem ? c.problem + ". " : "";
   document.getElementById("chatgpt-account-text").textContent = c.signingIn
     ? "Finish signing in on the ChatGPT page that opened in your browser."
-    : c.signedIn
+    : problem + (c.signedIn
       ? "Signed in as " + (c.email || "an account without an email") + (c.plan ? " (" + c.plan + " plan)" : "") + "."
-      : (c.problem ? c.problem + ". " : "") +
-        "Sign in with the ChatGPT account SayIt2 should use. It can be different from the ChatGPT app's account.";
+      : "Sign in with the ChatGPT account SayIt2 should use. It can be different from the ChatGPT app's account.");
   document.getElementById("btn-chatgpt-sign-in").textContent =
     c.signingIn ? "Open sign-in again" : c.signedIn ? "Switch account" : "Sign in with ChatGPT";
   document.getElementById("btn-chatgpt-sign-out").hidden = !c.signedIn;
@@ -1408,6 +1408,21 @@ async function pollStats() {
 document.querySelectorAll(".nav-tabs button").forEach(b => b.onclick = () => setTab(b.dataset.tab));
 document.querySelectorAll("#settings-sub-seg button").forEach(b => b.onclick = () => setSettingsSub(b.dataset.sub));
 obsWire();
+document.querySelectorAll("#metric-seg button").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll("#metric-seg button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active"); selectedMetric = btn.dataset.metric; renderStats();
+  };
+});
+document.getElementById("day-jump").onchange = e => selectDay(e.target.value || null);
+document.getElementById("btn-latest-day").onclick = () => {
+  const ks = activeDayKeys();
+  if (ks.length) selectDay(ks[ks.length - 1]);
+};
+document.getElementById("day-detail").onclick = e => {
+  const btn = e.target.closest("button[data-day]");
+  if (btn && !btn.disabled) selectDay(btn.dataset.day || null);
+};
 document.querySelectorAll(".provider-card").forEach(card => {
   card.onclick = () => saveUpdates({ provider: [card.dataset.provider] }, "PROVIDER -> " + card.dataset.provider.toUpperCase());
 });

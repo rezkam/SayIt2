@@ -65,16 +65,25 @@ final class DeepgramStream: Transcriber {
             let start = message["start"] as? Double ?? 0
             let end = start + (message["duration"] as? Double ?? 0)
             if message["is_final"] as? Bool == true {
-                // Silence can produce an empty result. It cannot confirm a draft with words.
-                if text.isEmpty, !draft.isEmpty, end > draftStart { return }
                 coveredUntil = max(coveredUntil, end)
-                if draftEnd <= coveredUntil + 0.02 { draft = "" }
+                if draftEnd <= coveredUntil + 0.02 {
+                    draft = ""
+                    draftWords = []
+                }
                 onFinal?(text, Int((coveredUntil * Provider.deepgram.sampleRate).rounded()) * 2)
-            } else if !text.isEmpty, end > coveredUntil {
-                draft = text
-                draftStart = start
-                draftEnd = end
-                draftWords = alternative["words"] as? [[String: Any]] ?? []
+            } else if end > coveredUntil {
+                if !text.isEmpty {
+                    draft = text
+                    draftStart = start
+                    draftEnd = end
+                    draftWords = alternative["words"] as? [[String: Any]] ?? []
+                } else if !draft.isEmpty, start <= draftStart + 0.02, end >= draftEnd - 0.02 {
+                    // Deepgram can retract a provisional hypothesis with an empty interim for the same stretch.
+                    draft = ""
+                    draftStart = start
+                    draftEnd = end
+                    draftWords = []
+                }
             }
             if draftStart < coveredUntil - 0.02, !draft.isEmpty {
                 // Keep unconfirmed words after the final's audio boundary, not a string suffix.
