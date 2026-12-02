@@ -1,7 +1,8 @@
 # SayIt2
 
-A minimal macOS menu bar dictation app. Hold Right Option and speak: your words appear in a
-small pill above the Dock, and when you stop, the text is inserted into the app you were in.
+A minimal macOS menu bar dictation app. Hold Right Option and speak as soon as the pill
+appears above the Dock. That means microphone audio is reaching SayIt2, even if the provider
+is still connecting. Your words appear in the pill and are inserted when you stop.
 No window, no sounds. Your clipboard stays unchanged unless you pick a Recent Texts menu item or click Copy in the dashboard.
 
 - **Hold** Right Option to dictate, release to finish.

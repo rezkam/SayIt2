@@ -10,19 +10,36 @@ import AVFoundation
 /// the recognizers invent text from background noise.
 final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     /// PCM bytes plus a 0...1 voice level, on the main queue.
-    var onAudio: ((Data, Float) -> Void)?
+    var onAudio: ((Data, Float) -> Void)? {
+        didSet {
+            guard let onAudio, !openingAudio.isEmpty else { return }
+            let data = openingAudio
+            openingAudio = Data()
+            onAudio(data, openingLevel)
+        }
+    }
+    private var openingAudio = Data()  // held locally until the hotkey gesture is confirmed
+    private var openingLevel: Float = 0
     /// A problem the user should know about, such as a muted microphone, on the main queue.
     var onNotice: ((String) -> Void)?
     /// The microphone stopped working and nothing could replace it, on the main queue.
     var onInterrupted: (() -> Void)?
     /// The dictation span to attach mic logs and events to.
-    var span: Span?
+    var span: Span? {
+        didSet {
+            guard let span, let inUse else { return }
+            let kind = Self.kind(of: inUse)
+            span.setAttribute(key: "sayit2.mic.type", value: kind)
+            Telemetry.event("recording from the \(kind) microphone", span: span)
+        }
+    }
 
     private let session = AVCaptureSession()
     /// Once the session runs, it is only touched on this queue: starting or stopping it while
     /// another thread changes its inputs raises an exception that ends the app.
     private let queue = DispatchQueue(label: "sayit2.microphone")
     private var observers: [NSObjectProtocol] = []
+    private var pendingStart: DispatchWorkItem?
     /// The microphone recording, or about to after a recovery. On the main queue, for the
     /// disconnect notice.
     private var inUse: AVCaptureDevice?
@@ -45,8 +62,7 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     private var expectedNext: CMTime?
 
     /// Records from the system default microphone.
-    func start(sampleRate: Double, span: Span? = nil) throws {
-        self.span = span
+    func start(sampleRate: Double) throws {
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             throw Problem(message: "Allow microphone access", retryable: false, errorType: "mic_permission")
         }
@@ -55,8 +71,6 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         }
         try use(device)
         inUse = device
-        let kind = Self.kind(of: device)
-        span?.setAttribute(key: "sayit2.mic.type", value: kind)
         let output = AVCaptureAudioDataOutput()
         // macOS delivers exactly the wire format: the provider's rate, mono, 16-bit.
         output.audioSettings = [
@@ -80,13 +94,17 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
             },
         ]
         started = Date()
-        Telemetry.event("recording from the \(kind) microphone", span: span)
-        queue.async { [session] in session.startRunning() }   // can take a moment; keep the main thread free
+        let start = DispatchWorkItem { [session] in session.startRunning() }
+        pendingStart = start
+        queue.async(execute: start)  // can take a moment; keep the main thread free
     }
 
     func stop() {
+        pendingStart?.cancel()
+        pendingStart = nil
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
+        openingAudio = Data()
         queue.async { [session] in session.stopRunning() }
         guard samples > 0 else { return }
         // Level and clipping, as research on streaming recognition suggests: clipped or silent
@@ -156,6 +174,7 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     /// Keeps recording: moves to the system default, or restarts the same device if it is the
     /// default. Gives up after two attempts in one dictation.
     private func recover(because reason: String) {
+        guard !observers.isEmpty else { return }
         recoveries += 1
         span?.setAttribute(key: "sayit2.mic.recoveries", value: recoveries)
         span?.addEvent(name: "mic_recovery", attributes: ["reason": .string(reason), "attempt": .int(recoveries)])
@@ -216,7 +235,7 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         let decibels = 10 * log10(max(energy / Float(count), 1e-10))
         let level = min(max((decibels + 55) / 40, 0), 1)
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
+            guard let self, !self.observers.isEmpty else { return }
             self.lastAudio = Date()
             self.silentSince = silent ? (self.silentSince ?? Date()) : nil
             self.peak = max(self.peak, peak)
@@ -225,7 +244,12 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
             self.energy += Double(energy)
             if dropped { self.dropouts += 1 }
             self.loudness[min(max(Int(-decibels.rounded()), 0), 120)] += 1
-            self.onAudio?(pcm, level)
+            if let onAudio = self.onAudio {
+                onAudio(pcm, level)
+            } else {
+                self.openingAudio.append(pcm)
+                self.openingLevel = level
+            }
         }
     }
 }

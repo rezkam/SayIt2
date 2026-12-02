@@ -9,6 +9,8 @@ final class Hotkey {
     private static let escape: UInt16 = 53
     private static let deviceMask: UInt = 0x40  // Right Option bit in the device-dependent flags
 
+    var onPrepare: (() -> Void)?
+    var onAbandonPreparation: (() -> Void)?
     var onStart: ((_ handsFree: Bool) -> Void)?
     var onStop: (() -> Void)?
     var onCancel: (() -> Void)?
@@ -51,19 +53,21 @@ final class Hotkey {
             if state.handsFree { onStop?() }
             return
         }
-        if let lastTap, Date().timeIntervalSince(lastTap) <= 0.4 {
-            self.lastTap = nil
+        let handsFree = lastTap.map { Date().timeIntervalSince($0) <= 0.4 } ?? false
+        lastTap = nil
+        if handsFree {
+            onPrepare?()
             startedHandsFree = true
             onStart?(true)
             return
         }
-        lastTap = nil
         let start = DispatchWorkItem { [weak self] in
             self?.pendingStart = nil
             self?.onStart?(false)
         }
         pendingStart = start
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: start)
+        onPrepare?()
     }
 
     private func released() {
@@ -73,6 +77,7 @@ final class Hotkey {
             pendingStart.cancel()   // released within 100 ms: a tap
             self.pendingStart = nil
             lastTap = Date()
+            onAbandonPreparation?()
         } else if recording() == (true, false) {
             onStop?()
         }
@@ -84,6 +89,7 @@ final class Hotkey {
         if let pendingStart {
             pendingStart.cancel()
             self.pendingStart = nil
+            onAbandonPreparation?()
         } else if recording() == (true, false) {
             onCancel?()
         }

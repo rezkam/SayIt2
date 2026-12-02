@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let indicator = Indicator()
     /// Recordings that are still capturing or waiting for their final text. The newest is last.
     private var dictations: [Dictation] = []
+    private var preparedCapture: (config: Config, mic: Result<Mic, Error>)?
     private let updates = Updates()
     private lazy var dashboard = Dashboard(onConfigChange: { [weak self] in self?.refresh() })
     private var iconTimer: Timer?
@@ -28,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
 
         hotkey.recording = { [weak self] in (self?.recording != nil, self?.recording?.handsFree ?? false) }
+        hotkey.onPrepare = { [weak self] in self?.prepareCapture() }
+        hotkey.onAbandonPreparation = { [weak self] in self?.abandonCapture() }
         hotkey.onStart = { [weak self] handsFree in self?.start(handsFree: handsFree) }
         hotkey.onStop = { [weak self] in self?.recording?.stop() }
         hotkey.onCancel = { [weak self] in self?.recording?.cancel() }
@@ -60,13 +63,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refresh()
     }
 
+    private func prepareCapture() {
+        let config = Config.load()
+        let mic = Result {
+            let mic = Mic()
+            try mic.start(sampleRate: config.provider.sampleRate)
+            return mic
+        }
+        preparedCapture = (config, mic)
+    }
+
+    private func abandonCapture() {
+        if let mic = try? preparedCapture?.mic.get() { mic.stop() }
+        preparedCapture = nil
+    }
+
     private func start(handsFree: Bool) {
-        guard recording == nil else { return }
+        guard let (config, mic) = preparedCapture else { return }
+        preparedCapture = nil
         do {
-            let config = Config.load()
-            let dictation = try Dictation(config: config, handsFree: handsFree, typist: typist)
+            let dictation = try Dictation(config: config, handsFree: handsFree, typist: typist, preparedMic: mic)
             indicator.setText("")
-            dictation.onLevel = { [weak self] level in self?.indicator.level = level }
+            indicator.level = 0
+            dictation.onMicReady = { [weak self] in self?.refresh() }
+            dictation.onLevel = { [weak self, weak dictation] level in
+                guard let self, dictation === self.recording else { return }
+                self.indicator.level = level
+            }
             // The pill shows the newest dictation; an earlier one still finishing must not overwrite it.
             dictation.onText = { [weak self, weak dictation] text in
                 guard let self, dictation === self.dictations.last else { return }
@@ -84,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Telemetry.event("recording started: \(config.provider.rawValue), hands-free \(handsFree)", span: dictation.span)
             dictation.start()
         } catch {
+            if let mic = try? mic.get() { mic.stop() }
             let message = (error as? Problem)?.message ?? "Could not start"
             if !(error is Problem) { Telemetry.event("could not start: \(message)", severity: .error) }
             indicator.flash(message)
@@ -94,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Brings the pill and the menu bar icon in line with what is going on.
     private func refresh() {
         if let recording {
-            indicator.show(recording.handsFree ? .handsFree : .listening)
+            indicator.show(!recording.hasAudio ? .hidden : recording.handsFree ? .handsFree : .listening)
         } else if !dictations.isEmpty {
             indicator.show(.finishing)
         } else if typist.isBusy {
@@ -102,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             indicator.show(.hidden)
         }
-        if recording != nil {
+        if recording?.hasAudio == true {
             if iconTimer == nil {
                 iconTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.animateIcon() }

@@ -13,6 +13,8 @@ final class Dictation {
     /// A problem worth showing in the pill while recording, such as a silent microphone.
     var onNotice: ((String) -> Void)?
     private(set) var isRecording = true
+    private(set) var hasAudio = false
+    var onMicReady: (() -> Void)?
     var onLevel: ((Float) -> Void)?
     /// The newest live text, for the pill.
     var onText: ((String) -> Void)?
@@ -25,7 +27,7 @@ final class Dictation {
     private var provider: Provider { config.provider }
     private let typist: Typist
     private let job: Typist.Job
-    private let mic = Mic()
+    private let mic: Mic
     private var stream: Transcriber?
     private var timer: Timer?
 
@@ -46,7 +48,6 @@ final class Dictation {
     private var finishedMono: UInt64?
     private var attempts = 0
     private var sawKeyDown = false
-    private var sawAudio = false
     private var captured = 0        // audio bytes recorded, for the log
     private var ended = false
     // Streaming signals for the dictation span.
@@ -59,7 +60,7 @@ final class Dictation {
     private var largestRewrite = 0
     private var rewriteSizes = [0, 0, 0]   // rewrites of 1, 2 to 3, and 4 or more words
 
-    init(config: Config, handsFree: Bool, typist: Typist) throws {
+    init(config: Config, handsFree: Bool, typist: Typist, preparedMic: Result<Mic, Error>) throws {
         self.config = config
         self.handsFree = handsFree
         self.typist = typist
@@ -74,20 +75,27 @@ final class Dictation {
         if let hint = config.missingKeyHint {
             throw Self.failStart(span: span, error: Problem(message: hint, retryable: false, errorType: "missing_key"))
         }
+        do {
+            mic = try preparedMic.get()
+        } catch {
+            throw Self.failStart(span: span, error: error)
+        }
         guard let job = typist.begin(parentSpan: span, timeout: config.insertTimeout) else {
             throw Self.failStart(span: span, error: Problem(message: "No app to type into", retryable: false, errorType: "no_target_app"))
         }
         self.job = job
         if let bundle = job.bundle { span.setAttribute(key: "sayit2.target_app.bundle_id", value: bundle) }
 
+        mic.span = span
         mic.onAudio = { [weak self] data, level in
             guard let self, self.capturing else { return }
-            if !self.sawAudio {
-                self.sawAudio = true
-                self.span.addEvent(name: "mic_first_audio")
-            }
             self.captured += data.count
             self.audio.append(data)
+            if !self.hasAudio {
+                self.hasAudio = true
+                self.span.addEvent(name: "mic_first_audio")
+                self.onMicReady?()
+            }
             self.onLevel?(level)
         }
         mic.onInterrupted = { [weak self] in
@@ -96,12 +104,6 @@ final class Dictation {
             self.stop()
         }
         mic.onNotice = { [weak self] notice in self?.onNotice?(notice) }
-        do {
-            try mic.start(sampleRate: config.provider.sampleRate, span: span)
-        } catch {
-            typist.insert("", for: job)
-            throw Self.failStart(span: span, error: error)
-        }
     }
 
     private static func failStart(span: Span, error: Error) -> Problem {
