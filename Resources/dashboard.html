@@ -830,7 +830,6 @@
           <label class="toggle-row">Include Detected Language in Provider Events<input type="checkbox" data-bool-key="elevenlabs.include_language_detection"></label>
           <label class="toggle-row">Include Speaker Labels in Provider Events (v3 Live)<input type="checkbox" data-bool-key="elevenlabs.diarize"></label>
           <label class="toggle-row">Infer Speaker Names (needs speaker labels; incompatible with redaction)<input type="checkbox" data-bool-key="elevenlabs.infer_speaker_names"></label>
-          <label class="toggle-row">Allow ElevenLabs Logging (off requests enterprise zero retention)<input type="checkbox" data-bool-key="elevenlabs.enable_logging" data-default="true"></label>
         </div>
       </div>
     </div>
@@ -1267,7 +1266,7 @@ function applyConfigData(cfg, forceText = false) {
 
   document.querySelectorAll("[data-bool-key]").forEach(el => {
     if (forceText || !dirty || !el.closest("[data-save-with-form]")) {
-      el.checked = last(el.dataset.boolKey, el.dataset.default || "false").toLowerCase() === "true";
+      el.checked = last(el.dataset.boolKey, "false").toLowerCase() === "true";
     }
   });
 
@@ -1343,7 +1342,7 @@ function arrEq(a, b) { return a.length === b.length && a.every((v, i) => v === b
 function collectChangedTextUpdates() {
   const next = {};
   document.querySelectorAll("[data-save-with-form] [data-bool-key]").forEach(el => {
-    const key = el.dataset.boolKey, old = (loadedMap[key]?.at(-1) ?? el.dataset.default ?? "false").toLowerCase();
+    const key = el.dataset.boolKey, old = (loadedMap[key]?.at(-1) ?? "false").toLowerCase();
     if (String(el.checked) !== old) next[key] = [String(el.checked)];
   });
   document.querySelectorAll("[data-key]").forEach(el => {

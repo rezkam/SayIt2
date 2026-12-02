@@ -300,8 +300,6 @@ struct Config {
     # elevenlabs.entity_redaction = pii
     # elevenlabs.entity_redaction_mode = enumerated_entity_type
     # elevenlabs.keepalive_interval_ms = 1000
-    # Provider-side logging is separate from SayIt2 telemetry. Zero retention may require an eligible plan.
-    # elevenlabs.enable_logging = false
     # Other elevenlabs.* settings are passed as query options. The server URL and audio
     # format (16 kHz mono PCM) are fixed.
 

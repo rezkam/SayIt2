@@ -71,8 +71,7 @@ file directly. Saved changes apply on the next dictation.
   to `en` for English or `fa` for Persian if you want one language. Use multilingual mode
   on Scribe v3 Live when switching languages within one dictation. `no_verbatim` removes
   fillers and disfluencies; it is not a punctuation control. SayIt2 does not automatically
-  replace Scribe's punctuation. Provider-side logging is separate from local telemetry;
-  zero retention may require an enterprise plan.
+  replace Scribe's punctuation.
 
 **Settings → General** holds settings shared across providers, including Typing Wait, Hold Release
 Debounce (`hotkey.release_debounce_ms`, 100 ms by default), and
