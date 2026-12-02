@@ -35,7 +35,7 @@ enum Provider: String, CaseIterable {
         case .chatgpt: [Model(id: "realtime-whisper", name: "Realtime-Whisper")]
         case .deepgram: [Model(id: "nova-3", name: "Nova-3"), Model(id: "nova-3-medical", name: "Nova-3 Medical"),
                          Model(id: "nova-3-pharma", name: "Nova-3 Pharma")]
-        case .elevenlabs: [Model(id: "scribe_v3_live", name: "Scribe v3"), Model(id: "scribe_v2_realtime", name: "Scribe v2")]
+        case .elevenlabs: [Model(id: "scribe_v3_live", name: "Scribe v3 Live"), Model(id: "scribe_v2_realtime", name: "Scribe v2 Realtime")]
         }
     }
     var defaultModel: String { models[0].id }
