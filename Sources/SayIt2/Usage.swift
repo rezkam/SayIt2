@@ -47,7 +47,9 @@ enum Usage {
         } else {
             store = Store()
         }
-        let c = Calendar.current.dateComponents([.year, .month, .day, .hour], from: span.startTime)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let c = calendar.dateComponents([.year, .month, .day, .hour], from: span.startTime)
         let dayKey = String(format: "%04d-%02d-%02d", c.year ?? 1970, c.month ?? 1, c.day ?? 1)
         let hourKey = String(format: "%02d", c.hour ?? 0)
         let a = span.attributes

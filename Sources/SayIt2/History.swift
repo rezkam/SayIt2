@@ -17,7 +17,8 @@ enum History {
 
     static let limit = 100
     private static var file: URL { Telemetry.dataDirectory.appendingPathComponent("recent.json") }
-    private(set) static var entries: [Entry] = load()
+    private static var state: (entries: [Entry], canSave: Bool) = load()
+    static var entries: [Entry] { state.entries }
 
     /// Remembers a dictation's text and returns its entry's id. Empty text is not kept.
     @discardableResult
@@ -25,20 +26,20 @@ enum History {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         let id = UUID().uuidString
-        entries.insert(Entry(id: id, time: Date(), text: text, provider: provider, outcome: outcome), at: 0)
-        entries = Array(entries.prefix(limit))
+        state.entries.insert(Entry(id: id, time: Date(), text: text, provider: provider, outcome: outcome), at: 0)
+        state.entries = Array(state.entries.prefix(limit))
         save()
         return id
     }
 
     static func mark(_ id: String, outcome: String) {
-        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
-        entries[index].outcome = outcome
+        guard let index = state.entries.firstIndex(where: { $0.id == id }) else { return }
+        state.entries[index].outcome = outcome
         save()
     }
 
     static func clear() {
-        entries = []
+        state = ([], true)
         save()
     }
 
@@ -56,15 +57,21 @@ enum History {
         return (try? encoder.encode(["entries": entries])) ?? Data("{\"entries\":[]}".utf8)
     }
 
-    private static func load() -> [Entry] {
+    private static func load() -> ([Entry], Bool) {
+        guard FileManager.default.fileExists(atPath: file.path) else { return ([], true) }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let data = try? Data(contentsOf: file),
-              let stored = try? decoder.decode([String: [Entry]].self, from: data) else { return [] }
-        return stored["entries"] ?? []
+              let stored = try? decoder.decode([String: [Entry]].self, from: data),
+              let entries = stored["entries"] else {
+            Telemetry.event("recent texts could not be read; keeping existing file", severity: .error)
+            return ([], false)
+        }
+        return (entries, true)
     }
 
     private static func save() {
+        guard state.canSave else { return }
         let directory = Telemetry.dataDirectory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let temp = directory.appendingPathComponent(".recent.\(UUID().uuidString).tmp")

@@ -78,7 +78,7 @@ cat > "$out/appcast.xml" <<XML
       <title>SayIt2 $version</title>
       <sparkle:version>$(git rev-list --count HEAD)</sparkle:version>
       <sparkle:shortVersionString>$version</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <description sparkle:format="plain-text"><![CDATA[$notes]]></description>
       <enclosure url="$url" length="$(wc -c < "$dmg" | tr -d " ")" type="application/octet-stream" sparkle:edSignature="$signature"/>
     </item>

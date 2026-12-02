@@ -582,6 +582,7 @@ async function obsMetricLoad() {
   m.sql = "SELECT time_ns, value, labels, trace_id FROM samples WHERE name = ?1 AND time_ns >= ?2 * 1e9 ORDER BY time_ns";
   m.rows = obsRows(await obsQuery(m.sql, [m.name, from])).map(r => ({ t: r.time_ns / 1e9, value: r.value, labels: JSON.parse(r.labels || "{}"), trace: r.trace_id }));
   m.labelKeys = [...new Set(m.rows.flatMap(r => Object.keys(r.labels)))].sort();
+  if (m.by && !m.labelKeys.includes(m.by)) m.by = "";
   m.unit = (m.names.find(x => x.name === m.name) || {}).unit;
 }
 

@@ -37,16 +37,29 @@ final class Hotkey {
 
     private func handle(_ event: NSEvent) {
         if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == syntheticEventTag { return }
+        let down = event.modifierFlags.rawValue & Self.deviceMask != 0
         if event.type == .flagsChanged, event.keyCode == Self.keyCode {
-            let down = event.modifierFlags.rawValue & Self.deviceMask != 0
-            if down != isDown {
-                isDown = down
-                down ? pressed() : released()
+            if down {
+                // Modifier keys do not auto-repeat, so a second press means the key-up was missed.
+                if isDown { released() }
+                isDown = true
+                pressed()
+            } else if isDown {
+                isDown = false
+                released()
             }
-        } else if event.type == .keyDown, event.keyCode == Self.escape, recording().active {
+            return
+        }
+        // Any other event carries the current modifier state; if a Right Option key-up was
+        // missed (for example during Secure Event Input or while our menu was open), resync now.
+        if isDown, !down {
+            isDown = false
+            released()
+        }
+        if event.type == .keyDown, event.keyCode == Self.escape, recording().active {
             cancelPendingStop()
             onEscape?()
-        } else if event.type == .keyDown, isDown {
+        } else if event.type == .keyDown, down {
             otherKey()
         }
     }
@@ -71,9 +84,19 @@ final class Hotkey {
             onStart?(true)
             return
         }
+        let sawHardwareDown = CGEventSource.keyState(.combinedSessionState, key: Self.keyCode)
         let start = DispatchWorkItem { [weak self] in
-            self?.pendingStart = nil
-            self?.onStart?(false)
+            guard let self else { return }
+            self.pendingStart = nil
+            if sawHardwareDown, !CGEventSource.keyState(.combinedSessionState, key: Self.keyCode) {
+                if self.isDown {
+                    self.isDown = false
+                    self.lastTap = Date()
+                    self.onAbandonPreparation?()
+                }
+                return
+            }
+            self.onStart?(false)
         }
         pendingStart = start
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: start)

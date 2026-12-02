@@ -33,7 +33,7 @@ bash scripts/release.sh rc             # notarized release candidate, installed 
 bash scripts/release.sh publish        # release the tested rc build on GitHub (run rc first)
 ```
 
-Requires Xcode. The first line of the menu shows the version and build number.
+Requires Xcode and macOS 26 or newer. The first line of the menu shows the version and build number.
 
 ## Settings
 

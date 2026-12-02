@@ -55,6 +55,7 @@ dictation in the ChatGPT desktop app.
 
 **App**
 - Menu bar app only: no window, no Dock icon. No launch at login.
+- Targets macOS 26+ (macOS 26 and 27 only), so system SQLite 3.51+ functions such as `median()` and `percentile_cont()` are always available.
 - Menu: version and build, status or hint line, provider choice (ChatGPT only while signed in,
   Deepgram Nova-3, ElevenLabs Scribe), Recent Texts (the last 10 dictations' text, newest first,
   shown only when there is one; picking one copies it to the clipboard; Show All… opens the

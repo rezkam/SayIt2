@@ -121,8 +121,13 @@ final class TelemetryStore: @unchecked Sendable {
         }
         defer { sqlite3_close(db) }
         sqlite3_busy_timeout(db, 2000)
-        sqlite3_set_authorizer(db, { _, action, _, _, _, _ in
-            [SQLITE_SELECT, SQLITE_READ, SQLITE_FUNCTION, SQLITE_RECURSIVE].contains(action) ? SQLITE_OK : SQLITE_DENY
+        sqlite3_set_authorizer(db, { _, action, _, name, _, _ in
+            if action == SQLITE_FUNCTION {
+                let fn = name.map { String(cString: $0).lowercased() } ?? ""
+                if ["fts3_tokenizer", "fts5", "load_extension"].contains(fn) { return SQLITE_DENY }
+                return SQLITE_OK
+            }
+            return [SQLITE_SELECT, SQLITE_READ, SQLITE_RECURSIVE].contains(action) ? SQLITE_OK : SQLITE_DENY
         }, nil)
         let deadline = UnsafeMutablePointer<UInt64>.allocate(capacity: 1)
         defer { deadline.deallocate() }

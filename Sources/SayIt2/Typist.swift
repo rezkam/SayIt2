@@ -62,7 +62,9 @@ final class Typist {
     /// still waiting for its field.
     func begin(parentSpan: Span? = nil, timeout: TimeInterval) -> Job? {
         guard let app = Self.focusedApp() else { return nil }
-        for waiting in jobs where waiting.text != nil && waiting.sent == 0 { discard(waiting, reason: "superseded") }
+        for waiting in jobs where waiting.text != nil && waiting.sent == 0 && !blockedByEarlier(waiting) {
+            discard(waiting, reason: "superseded")
+        }
         let job = Job(app: app, field: Self.element(kAXFocusedUIElementAttribute, of: AXUIElementCreateSystemWide()), parentSpan: parentSpan, timeout: timeout)
         jobs.append(job)
         return job
@@ -86,12 +88,16 @@ final class Typist {
     /// Hands over the job's final text. Empty text ends the job without inserting anything.
     func insert(_ text: String, for job: Job) {
         guard job.text == nil else { return }
-        if !text.isEmpty {
-            let span = Telemetry.startSpan("sayit2.insert", parent: job.parentSpan)
-            span.setAttribute(key: "sayit2.text.characters", value: text.count)
-            if let bundle = job.bundle { span.setAttribute(key: "sayit2.target_app.bundle_id", value: bundle) }
-            job.insertSpan = span
+        if text.isEmpty {
+            job.text = []
+            jobs.removeAll { $0 === job }
+            if jobs.contains(where: { $0.text != nil }) { run() } else if !running { onChange?() }
+            return
         }
+        let span = Telemetry.startSpan("sayit2.insert", parent: job.parentSpan)
+        span.setAttribute(key: "sayit2.text.characters", value: text.count)
+        if let bundle = job.bundle { span.setAttribute(key: "sayit2.target_app.bundle_id", value: bundle) }
+        job.insertSpan = span
         job.text = text.precomposedStringWithCanonicalMapping.unicodeScalars.map {
             $0.properties.generalCategory == .control ? " " : $0
         }
@@ -150,14 +156,14 @@ final class Typist {
             // Runs only while some job has text; a job still recording waits for `insert`.
             while jobs.contains(where: { $0.text != nil }) {
                 guard let job = nextJob() else {
-                    for pending in jobs where pending.text != nil && pending.waitStart == nil {
+                    for pending in jobs where pending.text != nil && !blockedByEarlier(pending) && pending.waitStart == nil {
                         pending.waitStart = Date()
                         pending.waited = true
                         pending.insertSpan?.addEvent(name: "focus_wait_started")
                         Telemetry.event("waiting for target field focus", severity: .warn, span: pending.insertSpan)
                     }
                     // Text waits only while it is the newest dictation and within its time limit.
-                    for pending in jobs {
+                    for pending in jobs where !blockedByEarlier(pending) {
                         guard let text = pending.text, pending.sent < text.count else { continue }
                         let waited = pending.waitedSeconds + Date().timeIntervalSince(pending.waitStart ?? Date())
                         if pending !== jobs.last && pending.sent == 0 {
@@ -167,7 +173,7 @@ final class Typist {
                             onDiscard?("Text not typed. Check Recent Texts")
                         }
                     }
-                    setWaiting(jobs.contains { $0.text != nil })
+                    setWaiting(jobs.contains { $0.text != nil && !blockedByEarlier($0) })
                     try? await Task.sleep(for: .milliseconds(150))
                     continue
                 }
@@ -203,6 +209,15 @@ final class Typist {
             isWaiting = false
             onChange?()
         }
+    }
+
+    /// Whether an earlier job for the same app is still ahead of this one.
+    private func blockedByEarlier(_ job: Job) -> Bool {
+        for earlier in jobs {
+            if earlier === job { return false }
+            if earlier.app == job.app { return true }
+        }
+        return false
     }
 
     /// The first job that can be inserted now: its text is ready, no earlier job for the same app

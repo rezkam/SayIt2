@@ -49,6 +49,7 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     private var silentSince: Date?
     private var warnedSilent = false
     private var recoveries = 0
+    private var interrupted = false
     // Input quality for the dictation span, on the main queue.
     private var peak: Int32 = 0
     private var clipped = 0
@@ -135,7 +136,7 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     /// Called regularly while recording. Lost means no audio for a while (3 s to get going at
     /// first, for Bluetooth headsets); silent means only exact zeros, such as a muted device.
     func checkHealth() {
-        guard !observers.isEmpty else { return }
+        guard !observers.isEmpty, !interrupted else { return }
         let now = Date()
         if now.timeIntervalSince(lastAudio ?? started) > (lastAudio == nil ? 3 : 2) {
             recover(because: "Microphone not responding")
@@ -174,17 +175,18 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     /// Keeps recording: moves to the system default, or restarts the same device if it is the
     /// default. Gives up after two attempts in one dictation.
     private func recover(because reason: String) {
-        guard !observers.isEmpty else { return }
+        guard !observers.isEmpty, !interrupted else { return }
+        guard recoveries < 2 else {
+            interrupted = true
+            span?.addEvent(name: "mic_interrupted", attributes: ["reason": .string(reason)])
+            Telemetry.event("microphone lost after \(self.recoveries) recoveries: \(reason)", severity: .error, span: span)
+            onInterrupted?()
+            return
+        }
         recoveries += 1
         span?.setAttribute(key: "sayit2.mic.recoveries", value: recoveries)
         span?.addEvent(name: "mic_recovery", attributes: ["reason": .string(reason), "attempt": .int(recoveries)])
         Telemetry.event("\(reason), recovery \(self.recoveries)", severity: .warn, span: span)
-        guard recoveries <= 2 else {
-            span?.addEvent(name: "mic_interrupted")
-            Telemetry.event("microphone lost after \(self.recoveries - 1) recoveries", severity: .error, span: span)
-            onInterrupted?()
-            return
-        }
         let fallback = AVCaptureDevice.default(for: .audio)
         inUse = fallback ?? inUse
         started = Date()
