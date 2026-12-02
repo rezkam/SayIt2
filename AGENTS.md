@@ -56,8 +56,8 @@ dictation in the ChatGPT desktop app.
 **App**
 - Menu bar app only: no window, no Dock icon. No launch at login.
 - Targets macOS 26+ (macOS 26 and 27 only), so system SQLite 3.51+ functions such as `median()` and `percentile_cont()` are always available.
-- Menu: version and build, status or hint line, provider choice (ChatGPT only while signed in,
-  Deepgram Nova-3, ElevenLabs Scribe), Recent Texts (the last 10 dictations' text, newest first,
+- Menu: version and build, status or hint line, provider choice (each provider with its selected
+  model, such as Deepgram Nova-3; ChatGPT only while signed in), Recent Texts (the last 10 dictations' text, newest first,
   shown only when there is one; picking one copies it to the clipboard; Show All… opens the
   dashboard's Recent tab), Dashboard…, Settings…, permission shortcuts only while a permission is missing, Check for Updates…,
   Quit. When a daily check finds a newer release, "Update to SayIt2 X.Y.Z…" appears at the top
@@ -167,8 +167,11 @@ dictation in the ChatGPT desktop app.
   as exemplar), with the views `sessions` (one row per dictation), `streams` (one per
   connection), and `series`. Anyone can query it with `sqlite3`.
 - Daily usage in `~/.local/share/sayit2/usage_stats.json` (per day, by model, language, hour,
-  trigger, and app; never pruned). Models are stored by identifier (`provider/model`, such as
-  `deepgram/nova-3`); the dashboard shows each with its display name beside the identifier.
+  trigger, and app; never pruned).
+- Providers and models are listed once, in `Provider` (`Config.swift`), each with an identifier
+  and a display name. The config, logs, telemetry, and usage keys (`provider/model`, such as
+  `deepgram/nova-3`) hold identifiers; the menu and the dashboard show display names, which the
+  dashboard reads from the app (`catalog.js`). A model outside the list shows its identifier.
 - **Dashboard…** and **Settings…** in the menu start a loopback-only HTTP server
   (`Dashboard.swift`, on `127.0.0.1` with per-launch token, Host, and Origin checks) serving
   `Resources/dashboard.html` with four tabs: Stats (live `usage_stats.json`), Recent (all kept
@@ -217,7 +220,7 @@ Measured with synthetic speech and one public-domain Persian clip, not a real vo
   replays are capped near 3.2x.
 - ChatGPT model: no dictation request or response names one. The feature flags sent to the
   ChatGPT app named `gpt-realtime-whisper-dictation-chatgpt-ev3` for streaming dictation, so
-  telemetry and usage label ChatGPT sessions `gpt-realtime-whisper`. That the server uses it
+  telemetry and usage label ChatGPT sessions `realtime-whisper`. That the server uses it
   is inferred.
 - Deepgram: `linear16` 16 kHz mono binary frames. `interim_results=false` (the default) gives
   no live text. `language=multi` with hints `en` and `fa` detected both. Finals sometimes miss

@@ -351,7 +351,7 @@
     box-shadow: var(--yellow-glow);
   }
   .provider-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
-  .provider-name { font-family: var(--mono); font-size: 14px; font-weight: 700; letter-spacing: 0.04em; }
+  .provider-name { font-family: var(--mono); font-size: 14px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
   .status-chip { font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 7px; border-radius: 4px; border: 1px solid var(--border-hi); color: var(--muted); }
   .status-chip.ok { color: var(--ok); border-color: rgba(34, 197, 94, 0.45); background: rgba(34, 197, 94, 0.08); }
   .status-chip.warn { color: var(--yellow); border-color: rgba(255, 222, 0, 0.45); background: var(--yellow-soft); }
@@ -589,8 +589,8 @@
       <span class="muted mono">BACKED BY ~/.config/sayit2/config (APPLIES ON NEXT DICTATION)</span>
       <div class="seg" id="settings-sub-seg">
         <button type="button" data-sub="providers" class="active">Providers</button>
-        <button type="button" data-sub="deepgram">Deepgram</button>
-        <button type="button" data-sub="elevenlabs">ElevenLabs</button>
+        <button type="button" data-sub="deepgram" data-provider-name="deepgram"></button>
+        <button type="button" data-sub="elevenlabs" data-provider-name="elevenlabs"></button>
         <button type="button" data-sub="general">General</button>
         <button type="button" data-sub="telemetry">Telemetry</button>
       </div>
@@ -605,7 +605,7 @@
         <div class="provider-grid">
           <button type="button" class="provider-card" id="card-chatgpt" data-provider="chatgpt">
             <div class="provider-top">
-              <span class="provider-name">CHATGPT</span>
+              <span class="provider-name" data-provider-model="chatgpt"></span>
               <span class="status-chip" id="status-chatgpt">CHECKING</span>
             </div>
             <div class="muted">
@@ -615,7 +615,7 @@
           </button>
           <button type="button" class="provider-card" id="card-deepgram" data-provider="deepgram">
             <div class="provider-top">
-              <span class="provider-name">DEEPGRAM NOVA-3</span>
+              <span class="provider-name" data-provider-model="deepgram"></span>
               <span class="status-chip" id="status-deepgram">CHECKING</span>
             </div>
             <div class="muted">
@@ -625,7 +625,7 @@
           </button>
           <button type="button" class="provider-card" data-provider="elevenlabs">
             <div class="provider-top">
-              <span class="provider-name">ELEVENLABS SCRIBE</span>
+              <span class="provider-name" data-provider-model="elevenlabs"></span>
               <span class="status-chip" id="status-elevenlabs">CHECKING</span>
             </div>
             <div class="muted">Realtime transcription with optional transcript editing.</div>
@@ -634,7 +634,7 @@
       </div>
       <div class="panel">
         <div class="panel-head">
-          <h2>CHATGPT <span class="accent">ACCOUNT</span></h2>
+          <h2><span data-provider-name="chatgpt"></span> <span class="accent">ACCOUNT</span></h2>
           <span class="muted mono" id="chatgpt-account-state">CHECKING</span>
         </div>
         <div class="muted" id="chatgpt-account-text"></div>
@@ -648,8 +648,8 @@
     <div id="cfg-deepgram">
       <div class="panel">
         <div class="panel-head">
-          <h2>DEEPGRAM <span class="accent">CONNECTION &amp; MODEL</span></h2>
-          <span class="muted mono">NOVA-3 STREAMING</span>
+          <h2><span data-provider-name="deepgram"></span> <span class="accent">CONNECTION &amp; MODEL</span></h2>
+          <span class="muted mono">STREAMING</span>
         </div>
         <div class="form-grid">
           <div class="field wide">
@@ -672,12 +672,8 @@
           </div>
           <div class="field">
             <label for="f-dg-model">Model</label>
-            <input type="text" id="f-dg-model" data-key="deepgram.model" list="dl-dg-models" placeholder="nova-3">
-            <datalist id="dl-dg-models">
-              <option value="nova-3">
-              <option value="nova-3-medical">
-              <option value="nova-3-pharma">
-            </datalist>
+            <input type="text" id="f-dg-model" data-key="deepgram.model" list="dl-dg-models">
+            <datalist id="dl-dg-models" data-models="deepgram"></datalist>
           </div>
           <div class="field">
             <label for="f-dg-lang">Language</label>
@@ -767,7 +763,7 @@
 
     <div id="cfg-elevenlabs" data-save-with-form>
       <div class="panel">
-        <div class="panel-head"><h2>ELEVENLABS <span class="accent">SCRIBE REALTIME</span></h2></div>
+        <div class="panel-head"><h2><span data-provider-name="elevenlabs"></span> <span class="accent">REALTIME</span></h2></div>
         <div class="form-grid">
           <div class="field wide">
             <label for="f-el-key">API Key</label>
@@ -776,8 +772,8 @@
               <button type="button" class="btn" data-reveal="f-el-key">Show</button>
             </div>
           </div>
-          <label class="field">Model<input data-key="elevenlabs.model_id" placeholder="scribe_v3_live" list="dl-el-model">
-            <datalist id="dl-el-model"><option value="scribe_v3_live"><option value="scribe_v2_realtime"></datalist>
+          <label class="field">Model<input data-key="elevenlabs.model_id" list="dl-el-model">
+            <datalist id="dl-el-model" data-models="elevenlabs"></datalist>
           </label>
           <label class="field">Primary Language<input data-key="elevenlabs.language_code" placeholder="Automatic" list="dl-el-lang">
             <datalist id="dl-el-lang"><option value="en" label="English"><option value="fa" label="Persian"></datalist>
@@ -887,6 +883,7 @@
 <div id="toast"></div>
 
 <script src="./uPlot.iife.min.js"></script>
+<script src="./catalog.js"></script>
 <script src="./observability.js"></script>
 <script>
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -952,7 +949,7 @@ function renderRecent(entries) {
   const outcome = { inserted: "inserted", failed: "failed", discarded: "not typed", cancelled: "cancelled with esc" };
   document.getElementById("recent-list").innerHTML = entries.length ? entries.map(e =>
     '<div class="recent-item"><div class="recent-body"><div class="recent-meta">' +
-    esc(new Date(e.time).toLocaleString()) + " &middot; " + esc(e.provider) +
+    esc(new Date(e.time).toLocaleString()) + " &middot; " + esc(providerName(e.provider)) +
     ' &middot; <span class="' + esc(e.outcome) + '">' + esc(outcome[e.outcome] || e.outcome) + "</span></div>" +
     '<div class="recent-text" dir="auto">' + esc(e.text) + "</div></div>" +
     '<button type="button" class="btn small" data-copy="' + esc(e.id) + '">Copy</button></div>'
@@ -1258,7 +1255,12 @@ function applyConfigData(cfg, forceText = false) {
   loadedMap = map;
   const last = (k, def = "") => (map[k] && map[k].length) ? map[k][map[k].length - 1] : def;
 
-  const provider = last("provider", "chatgpt");
+  const provider = last("provider", CATALOG[0].id);
+  // Each card names its provider and the model the config selects, as the menu does.
+  for (const p of CATALOG) {
+    const el = document.querySelector('[data-provider-model="' + p.id + '"]');
+    if (el) el.textContent = p.name + " " + modelName(last(p.modelKey, p.models[0].id));
+  }
   document.querySelectorAll(".provider-card").forEach(card => {
     const id = card.dataset.provider, chat = id === "chatgpt";
     card.classList.toggle("active", provider === id);
@@ -1428,7 +1430,7 @@ document.getElementById("day-detail").onclick = e => {
   if (btn && !btn.disabled) selectDay(btn.dataset.day || null);
 };
 document.querySelectorAll(".provider-card").forEach(card => {
-  card.onclick = () => saveUpdates({ provider: [card.dataset.provider] }, "PROVIDER -> " + card.dataset.provider.toUpperCase());
+  card.onclick = () => saveUpdates({ provider: [card.dataset.provider] }, "PROVIDER -> " + providerName(card.dataset.provider).toUpperCase());
 });
 document.querySelectorAll("[data-bool-key]").forEach(el => {
   el.onchange = () => {
@@ -1459,6 +1461,13 @@ window.addEventListener("keydown", e => {
 window.addEventListener("hashchange", () => setTab(location.hash.slice(1)));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { pollStats(); obsPoll(); if (activeTab === "settings" && !dirty) loadConfig(); } });
 
+// Provider names and model pickers come from the app's catalog.
+document.querySelectorAll("[data-provider-name]").forEach(el => { el.textContent = providerName(el.dataset.providerName); });
+document.querySelectorAll("datalist[data-models]").forEach(list => {
+  const models = OBS_PROVIDERS[list.dataset.models].models;
+  list.innerHTML = models.map(m => '<option value="' + esc(m.id) + '">' + esc(m.name) + '</option>').join("");
+  document.querySelector('[list="' + list.id + '"]').placeholder = models[0].id;
+});
 setSettingsSub("providers");
 setTab(location.hash.slice(1) || "stats");
 pollStats();

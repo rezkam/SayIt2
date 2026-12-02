@@ -83,7 +83,7 @@ final class ElevenLabsStream: Transcriber {
             throw invalid("ElevenLabs speaker names need speaker labels and no redaction")
         }
         if model == "scribe_v2_realtime", strategy == "turn_prediction" || enabled("multilang_mode") || diarize {
-            throw invalid("Selected ElevenLabs options require Scribe v3 Live")
+            throw invalid("Selected \(Provider.elevenlabs.name) options require \(Provider.elevenlabs.modelName("scribe_v3_live"))")
         }
         if let interval = value("keepalive_interval_ms"), !(Int(interval).map { (500...10000).contains($0) } ?? false) {
             throw invalid("ElevenLabs keepalive interval must be 500 to 10,000 ms")

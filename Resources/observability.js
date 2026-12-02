@@ -3,18 +3,17 @@
 // all read from the local telemetry database through the dashboard's read-only ./query endpoint.
 // Uses helpers from dashboard.html (esc, fmtDuration) at call time.
 
-const OBS_PROVIDERS = {
-  chatgpt: { name: "ChatGPT", color: "#ffde00" },
-  deepgram: { name: "Deepgram", color: "#38bdf8" },
-  elevenlabs: { name: "ElevenLabs", color: "#f472b6" },
-};
-// Display names by model identifier. A model not listed here shows its identifier.
-const MODEL_NAMES = {
-  "gpt-realtime-whisper": "GPT-Realtime-Whisper",
-  "nova-3": "Nova-3", "nova-3-medical": "Nova-3 Medical", "nova-3-pharma": "Nova-3 Pharma",
-  "scribe_v3_live": "Scribe v3 Live", "scribe_v2_realtime": "Scribe v2 Realtime",
-};
+// Providers and models come from the app (catalog.js, built from `Provider` in Config.swift):
+// identifiers in the data, names on screen. Both tabs use these helpers. Only the colors are
+// chosen here, in catalog order.
+const PROVIDER_COLORS = ["#ffde00", "#38bdf8", "#f472b6"];
+const OBS_PROVIDERS = Object.fromEntries(CATALOG.map((p, i) => [p.id, { ...p, color: PROVIDER_COLORS[i] || "#8a8a8a" }]));
+const MODEL_NAMES = Object.fromEntries(CATALOG.flatMap(p => p.models.map(m => [m.id, m.name])));
+const providerName = id => OBS_PROVIDERS[id]?.name || id || "unknown";
+// A model the catalog does not list shows its identifier.
 const modelName = id => MODEL_NAMES[id] || id;
+// A session without a recorded model used its provider's default, the first one listed.
+const sessionModel = s => s.model || OBS_PROVIDERS[s.provider]?.models[0]?.id || "";
 const OBS_MIN_N = 5;   // fewer samples than this per provider are shown but never ranked
 const obs = {
   page: "overview", range: 7, providers: new Set(Object.keys(OBS_PROVIDERS)),
@@ -54,7 +53,7 @@ async function obsLoad(force) {
 }
 
 // --- Helpers ---
-const opName = p => obs.meta[p]?.name || OBS_PROVIDERS[p]?.name || p || "unknown";
+const opName = p => obs.meta[p]?.name || providerName(p);
 const opColor = p => obs.meta[p]?.color || OBS_PROVIDERS[p]?.color || "#8a8a8a";
 const opDot = p => '<span class="dot" style="background:' + opColor(p) + '"></span>';
 const opLabel = p => opDot(p) + esc(opName(p));
@@ -120,7 +119,7 @@ const NOISE = { low: "Low noise", moderate: "Some noise", high: "High noise", we
 const PALETTE = ["#a3e635", "#fb923c", "#c084fc", "#2dd4bf", "#60a5fa", "#f87171", "#facc15", "#e879f9"];
 const DIMS = {
   provider: { label: "Provider", key: s => s.provider || "unknown", order: Object.keys(OBS_PROVIDERS) },
-  model: { label: "Model", key: s => (OBS_PROVIDERS[s.provider]?.name || s.provider || "unknown") + " " + (s.model ? modelName(s.model) : "default") },
+  model: { label: "Model", key: s => (providerName(s.provider) + " " + modelName(sessionModel(s))).trim() },
   mic: { label: "Microphone", key: s => s.mic_type || "unknown" },
   noise: { label: "Noise", key: s => s.noise || "unknown", order: Object.keys(NOISE), name: k => NOISE[k] || k },
   language: { label: "Language", key: s => s.language || "unknown" },
@@ -488,7 +487,7 @@ function sessionTable(rows) {
   if (!rows.length) return '<div class="muted mono">NO DICTATIONS MATCH</div>';
   return '<div class="table-scroll"><table class="grid"><thead><tr><th class="left">Time</th><th class="left">Provider</th><th class="left">Outcome</th><th>Audio</th><th>Connect</th><th>First words</th><th>Release to text</th><th>Total</th><th>Attempts</th><th>Rewrites</th><th class="left">Input</th><th>Words</th></tr></thead><tbody>' +
     rows.map(s => '<tr class="click' + (s.trace_id === obs.trace ? ' sel' : '') + '" data-trace="' + esc(s.trace_id) + '"><td class="left">' + esc(fmtWhen(s.t)) + '</td>' +
-      '<td class="left">' + opLabel(s.provider) + (s.model ? '<span class="n" title="' + esc(s.model) + '">' + esc(modelName(s.model)) + '</span>' : '') + '</td>' +
+      '<td class="left">' + opLabel(s.provider) + (sessionModel(s) ? '<span class="n" title="' + esc(sessionModel(s)) + '">' + esc(modelName(sessionModel(s))) + '</span>' : '') + '</td>' +
       '<td class="left ' + (s.outcome === "failed" ? "bad" : s.outcome === "completed" ? "good" : "muted") + '">' + esc(s.outcome) + (s.error_type ? '<span class="n">' + esc(s.error_type) + '</span>' : '') + '</td>' +
       '<td>' + fmtS(s.audio_s) + '</td><td>' + fmtS(s.connect_s) + '</td><td>' + fmtS(s.first_text_s) + '</td><td>' + fmtS(s.release_s) + '</td><td>' + fmtS(s.duration_s) + '</td>' +
       '<td class="' + (s.attempts > 1 ? "warn" : "") + '">' + s.attempts + '</td>' +
@@ -609,16 +608,17 @@ function obsMetricRender() {
   for (const [k, v] of sorted) groups.set(k, v);
   const b = timeBuckets(), palette = ["#ffde00", "#38bdf8", "#f472b6", "#a3e635", "#fb923c", "#c084fc", "#2dd4bf", "#f87171"];
   const color = (k, i) => m.by === "gen_ai.provider.name" ? opColor(k) : palette[i % palette.length];
+  const name = k => m.by === "gen_ai.provider.name" ? opName(k) : m.by === "gen_ai.request.model" ? modelName(k) : k;
   const series = [...groups.entries()].map(([k, list], i) => {
     const bins = b.xs.map(() => []);
     for (const r of list) { const j = b.index(r.t); if (bins[j]) bins[j].push(r.value); }
-    return { label: m.by === "gen_ai.provider.name" ? opName(k) : k, color: color(k, i), values: bins.map(v => v.length ? AGGS[m.agg](v) : null) };
+    return { label: name(k), color: color(k, i), values: bins.map(v => v.length ? AGGS[m.agg](v) : null) };
   });
   document.getElementById("m-expr").textContent = m.agg + "(" + m.name + ")" + (m.by ? " by (" + m.by + ")" : "") + " per " + (b.step === 3600 ? "hour" : "day");
   obs.specs = { metric: { xs: b.xs, step: b.step, series, fmt: aggFmt, height: 260 } };
   const table = [...groups.entries()].map(([k, list], i) => {
     const v = list.map(r => r.value), worst = list.reduce((a, r) => r.value > a.value ? r : a, list[0]);
-    return '<tr><td class="left"><span class="dot" style="background:' + color(k, i) + '"></span>' + esc(m.by === "gen_ai.provider.name" ? opName(k) : k) + '</td><td>' + v.length + '</td><td>' + aggFmt(AGGS[m.agg](v)) + '</td>' +
+    return '<tr><td class="left"><span class="dot" style="background:' + color(k, i) + '"></span>' + esc(name(k)) + '</td><td>' + v.length + '</td><td>' + aggFmt(AGGS[m.agg](v)) + '</td>' +
       '<td>' + fmt(quantile(v, 0.5)) + '</td><td>' + fmt(quantile(v, 0.95)) + '</td><td>' + fmt(Math.max(...v)) + '</td><td><button type="button" class="btn small" data-trace="' + esc(worst.trace) + '" title="Trace of the largest sample">Exemplar</button></td></tr>';
   }).join("");
   body.innerHTML = panel(esc(m.name), '<div class="chart" id="chart-metric"></div>', { sql: m.sql.replace("?1", "'" + m.name + "'").replace("?2 * 1e9", "(unixepoch() - " + obs.range * 86400 + ") * 1e9") }) +

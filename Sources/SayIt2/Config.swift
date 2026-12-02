@@ -9,27 +9,46 @@ struct Problem: Error {
     var renewLogin = false
 }
 
+/// A transcription model: `id` goes to the provider, the logs, and the usage keys; `name` is shown.
+struct Model {
+    let id: String, name: String
+}
+
+/// The one list of providers and their models. `id` is what the config, the logs, the telemetry,
+/// and the usage keys hold; `name` is what the menu and the dashboard show.
 enum Provider: String, CaseIterable {
     case chatgpt, deepgram, elevenlabs
 
-    var title: String {
+    var id: String { rawValue }
+    var name: String {
         switch self {
         case .chatgpt: "ChatGPT"
-        case .deepgram: "Deepgram Nova-3"
-        case .elevenlabs: "ElevenLabs Scribe"
+        case .deepgram: "Deepgram"
+        case .elevenlabs: "ElevenLabs"
+        }
+    }
+    /// The models Settings offers, the default first. ChatGPT's stream takes no model: its
+    /// identifier is short for the one the ChatGPT app's feature flags gave for streaming
+    /// dictation, and only labels telemetry and usage.
+    var models: [Model] {
+        switch self {
+        case .chatgpt: [Model(id: "realtime-whisper", name: "Realtime-Whisper")]
+        case .deepgram: [Model(id: "nova-3", name: "Nova-3"), Model(id: "nova-3-medical", name: "Nova-3 Medical"),
+                         Model(id: "nova-3-pharma", name: "Nova-3 Pharma")]
+        case .elevenlabs: [Model(id: "scribe_v3_live", name: "Scribe v3"), Model(id: "scribe_v2_realtime", name: "Scribe v2")]
+        }
+    }
+    var defaultModel: String { models[0].id }
+    /// The name to show for a model; a model not listed above shows its identifier.
+    func modelName(_ id: String) -> String { models.first { $0.id == id }?.name ?? id }
+    /// The providers and models as JSON, for the dashboard.
+    static var catalog: [[String: Any]] {
+        allCases.map { provider in
+            ["id": provider.id, "name": provider.name, "modelKey": "\(provider.id).\(provider.modelParameter)",
+             "models": provider.models.map { ["id": $0.id, "name": $0.name] }]
         }
     }
     var modelParameter: String { self == .elevenlabs ? "model_id" : "model" }
-    /// The model identifier. ChatGPT's stream takes no model: its identifier is short for the one
-    /// the ChatGPT app's feature flags gave for streaming dictation, and only labels telemetry
-    /// and usage. The dashboard holds the display names.
-    var defaultModel: String? {
-        switch self {
-        case .chatgpt: "gpt-realtime-whisper"
-        case .deepgram: "nova-3"
-        case .elevenlabs: "scribe_v3_live"
-        }
-    }
     var defaultURL: String {
         switch self {
         case .chatgpt: ""
@@ -70,15 +89,15 @@ struct Config {
     func url(for provider: Provider) -> String { urls[provider] ?? provider.defaultURL }
     var missingKeyHint: String? {
         guard provider != .chatgpt, key(for: provider) == nil else { return nil }
-        return "Add the \(provider.title) key in Settings"
+        return "Add the \(provider.name) key in Settings"
     }
-    func model(for provider: Provider) -> String? {
+    func model(for provider: Provider) -> String {
         options[provider]?.first { $0.name == provider.modelParameter }?.value ?? provider.defaultModel
     }
     func parameters(for provider: Provider) -> [URLQueryItem] {
         var items = options[provider] ?? []
-        if !items.contains(where: { $0.name == provider.modelParameter }), let model = provider.defaultModel {
-            items.append(URLQueryItem(name: provider.modelParameter, value: model))
+        if !items.contains(where: { $0.name == provider.modelParameter }) {
+            items.append(URLQueryItem(name: provider.modelParameter, value: provider.defaultModel))
         }
         items += provider.fixedParameters.sorted { $0.key < $1.key }.compactMap { name, value in
             if provider == .elevenlabs, name != "audio_format" { return nil }
@@ -219,9 +238,10 @@ struct Config {
     # Reference: https://developers.deepgram.com/reference/speech-to-text/listen-streaming
     # If Deepgram refuses a value, the pill says "Deepgram rejected the config".
 
-    # nova-3 is the general model. Also: nova-3-medical, nova-3-pharma. A misspelled name
-    # is refused. Flux models are not supported: they use a different endpoint and protocol.
-    deepgram.model = nova-3
+    # \(Provider.deepgram.defaultModel) is the general model. Also: \(Provider.deepgram.models.dropFirst().map(\.id).joined(separator: ", ")).
+    # A misspelled name is refused. Flux models are not supported: they use a different
+    # endpoint and protocol.
+    deepgram.model = \(Provider.deepgram.defaultModel)
     # multi detects the language as you speak (English, Persian and 53 others).
     # Or set one language, for example en or fa.
     deepgram.language = multi
@@ -272,8 +292,8 @@ struct Config {
 
     # ---------- ElevenLabs ----------
     elevenlabs.api_key =
-    # Default: scribe_v3_live. Older realtime models may not support every option.
-    # elevenlabs.model_id = scribe_v3_live
+    # Default: \(Provider.elevenlabs.defaultModel). Older realtime models may not support every option.
+    # elevenlabs.model_id = \(Provider.elevenlabs.defaultModel)
     # Automatic language detection if unset. With a primary language, repeat
     # secondary_languages to restrict recognition. Multilingual mode (v3 Live)
     # is for switching languages mid-dictation, not just selecting one language.

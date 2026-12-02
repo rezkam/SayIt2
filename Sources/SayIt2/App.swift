@@ -105,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             dictation.onNotice = { [weak self] notice in self?.indicator.flash(notice) }
             dictations.append(dictation)
-            Telemetry.event("recording started: \(config.provider.rawValue), hands-free \(handsFree)", span: dictation.span)
+            Telemetry.event("recording started: \(config.provider.id), hands-free \(handsFree)", span: dictation.span)
             dictation.start()
         } catch {
             if let mic = try? mic.get() { mic.stop() }
@@ -168,7 +168,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let config = Config.load()
         // ChatGPT is offered only while SayIt2 is signed in to it.
         for provider in Provider.allCases where provider != .chatgpt || Credentials.hasChatGPTLogin {
-            let item = menu.addItem(withTitle: provider.title, action: #selector(chooseProvider(_:)), keyEquivalent: "")
+            let title = "\(provider.name) \(provider.modelName(config.model(for: provider)))"
+            let item = menu.addItem(withTitle: title, action: #selector(chooseProvider(_:)), keyEquivalent: "")
             item.representedObject = provider
             item.state = provider == config.provider ? .on : .off
         }
@@ -207,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func chooseProvider(_ item: NSMenuItem) {
         guard let provider = item.representedObject as? Provider else { return }
-        if !Config.set("provider", to: provider.rawValue) { indicator.flash("Config file could not be read") }
+        if !Config.set("provider", to: provider.id) { indicator.flash("Config file could not be read") }
         refresh()
     }
 

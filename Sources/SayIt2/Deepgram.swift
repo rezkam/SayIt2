@@ -18,7 +18,8 @@ final class DeepgramStream: Transcriber {
     override func request() throws -> URLRequest {
         var url = URLComponents(string: config.url(for: .deepgram))
         var query = config.parameters(for: .deepgram)
-        if let model = config.model(for: .deepgram), !config.vocabularyHints.isEmpty {
+        if !config.vocabularyHints.isEmpty {
+            let model = config.model(for: .deepgram)
             let parameter: String?
             if model == "nova-3" || model.hasPrefix("nova-3-") {
                 parameter = "keyterm"

@@ -99,6 +99,8 @@ Nothing is ever sent anywhere.
   words, and characters, broken down by model, language, hour of day, trigger mode, and target
   app bundle ID. Open **Dashboard…** in the menu bar to view a live yearly heatmap, peak hours,
   per-day stats, and settings in your default browser (served on `127.0.0.1` only).
+  The files keep provider and model identifiers (such as `deepgram/nova-3`); the menu and the
+  dashboard show their display names (Deepgram Nova-3).
 - The dashboard's **Observability** tab compares ChatGPT, Deepgram, and ElevenLabs on the four
   golden signals (latency, traffic, errors, saturation) plus accuracy and input signals,
   filtered by provider and time range. **Compare by** regroups every page by provider, model,

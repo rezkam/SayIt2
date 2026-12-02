@@ -130,6 +130,11 @@ final class Dashboard: @unchecked Sendable {
         case ("GET", "usage_stats.json"):
             serveStats(conn, ifNoneMatch: headers["if-none-match"])
 
+        case ("GET", "catalog.js"):
+            // The providers and models, so the page names them exactly as the app does.
+            let json = (try? JSONSerialization.data(withJSONObject: Provider.catalog, options: [.sortedKeys])) ?? Data("[]".utf8)
+            send(conn, "200 OK", "text/javascript; charset=utf-8", Data("const CATALOG = ".utf8) + json + Data(";".utf8))
+
         case ("GET", let name) where Self.assets[name] != nil:
             guard let url = Bundle.main.url(forResource: name, withExtension: nil),
                   let data = try? Data(contentsOf: url) else {

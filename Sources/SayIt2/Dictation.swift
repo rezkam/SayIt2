@@ -68,8 +68,8 @@ final class Dictation {
         self.typist = typist
 
         let span = Telemetry.startSpan("sayit2.dictation")
-        span.setAttribute(key: "gen_ai.provider.name", value: config.provider.rawValue)
-        if let model = config.model(for: config.provider) { span.setAttribute(key: "gen_ai.request.model", value: model) }
+        span.setAttribute(key: "gen_ai.provider.name", value: config.provider.id)
+        span.setAttribute(key: "gen_ai.request.model", value: config.model(for: config.provider))
         span.setAttribute(key: "gen_ai.operation.name", value: "speech_to_text")
         span.setAttribute(key: "sayit2.trigger_mode", value: handsFree ? "hands_free" : "hold")
         self.span = span
@@ -172,7 +172,7 @@ final class Dictation {
         guard !ended else { return }
         close()
         typist.insert("", for: job)
-        History.add(shown, provider: provider.rawValue, outcome: "cancelled")
+        History.add(shown, provider: provider.id, outcome: "cancelled")
         span.addEvent(name: "escape_cancelled")
         // Usage counts typed text, and nothing was typed.
         endSpan(reason: "cancelled", text: "", problem: nil)
@@ -187,10 +187,8 @@ final class Dictation {
         case .elevenlabs: ElevenLabsStream(config: config, previousText: finals.joined(separator: " "))
         }
         stream.span = Telemetry.startSpan("sayit2.stream", parent: span, kind: .client)
-        stream.span?.setAttribute(key: "gen_ai.provider.name", value: provider.rawValue)
-        if let model = config.model(for: provider) {
-            stream.span?.setAttribute(key: "gen_ai.request.model", value: model)
-        }
+        stream.span?.setAttribute(key: "gen_ai.provider.name", value: provider.id)
+        stream.span?.setAttribute(key: "gen_ai.request.model", value: config.model(for: provider))
         stream.span?.setAttribute(key: "sayit2.stream.attempt", value: attempts)
         if attempts > 1 { stream.span?.setAttribute(key: "sayit2.stream.replay.seconds", value: seconds(audio.count)) }
         stream.logTranscripts = config.telemetryTranscripts
@@ -259,7 +257,7 @@ final class Dictation {
         let stuck = finishedAt.map { now.timeIntervalSince($0) > 15 || now.timeIntervalSince(max($0, stream.lastMessage)) > 10 } ?? false
         if now.timeIntervalSince(stream.lastActivity) > 5 || notReady || stuck {
             let reason = notReady ? "handshake_timeout" : stuck ? "finish_timeout" : "activity_timeout"
-            return stream.end(Problem(message: "No response from \(provider.title)", errorType: reason))
+            return stream.end(Problem(message: "No response from \(provider.name)", errorType: reason))
         }
         guard stream.isReady else { return }
         // A limited number of messages per tick, so a replay after a reconnect is paced, not dumped at once.
@@ -361,7 +359,7 @@ final class Dictation {
         }
         Telemetry.event("dictation finished: \(String(format: "%.1f", seconds(captured))) s of audio, \(text.count) characters",
                         severity: problem == nil ? .info : .error, span: span)
-        job.recentID = History.add(text, provider: provider.rawValue, outcome: problem == nil ? "inserted" : "failed")
+        job.recentID = History.add(text, provider: provider.id, outcome: problem == nil ? "inserted" : "failed")
         typist.insert(text.isEmpty ? "" : text + " ", for: job)
         if config.telemetryTranscripts {
             Telemetry.event(shown, name: "sayit2.transcript.live", span: span, unified: false)
