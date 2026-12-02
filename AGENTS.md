@@ -214,6 +214,9 @@ Measured with synthetic speech and one public-domain Persian clip, not a real vo
   audio and returned the complete final 0.6 s after close; `session_ttl_ms` acts as an idle
   timeout, not a cap. Replaying 140 s at 8.5x failed with no final; 2x to 3.2x worked, so
   replays are capped near 3.2x.
+- ChatGPT model: no dictation request or response names one. The feature flags sent to the
+  ChatGPT app named `gpt-realtime-whisper-dictation-chatgpt-ev3` for streaming dictation, so
+  telemetry and usage label ChatGPT sessions with it. That the server uses it is inferred.
 - Deepgram: `linear16` 16 kHz mono binary frames. `interim_results=false` (the default) gives
   no live text. `language=multi` with hints `en` and `fa` detected both. Finals sometimes miss
   words at stretch boundaries, not repeatable run to run. Replays run at about 1.3x real time.
