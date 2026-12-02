@@ -17,7 +17,23 @@ final class DeepgramStream: Transcriber {
 
     override func request() throws -> URLRequest {
         var url = URLComponents(string: config.url(for: .deepgram))
-        url?.queryItems = config.parameters(for: .deepgram)
+        var query = config.parameters(for: .deepgram)
+        if let model = config.model(for: .deepgram), !config.vocabularyHints.isEmpty {
+            let parameter: String?
+            if model == "nova-3" || model.hasPrefix("nova-3-") {
+                parameter = "keyterm"
+            } else if model == "nova" || ["nova-2", "nova-1", "enhanced", "base"].contains(where: { model == $0 || model.hasPrefix($0 + "-") }) {
+                parameter = "keywords"
+            } else {
+                parameter = nil
+            }
+            if let parameter {
+                query += config.vocabularyHints.map { URLQueryItem(name: parameter, value: $0) }
+            }
+        }
+        url?.queryItems = query
+        let encodedQuery = url?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        url?.percentEncodedQuery = encodedQuery
         guard let address = url?.url else {
             throw Problem(message: "Deepgram url in the config is not valid", retryable: false, errorType: "invalid_config")
         }

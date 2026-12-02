@@ -49,11 +49,10 @@ file directly. Saved changes apply on the next dictation.
   expire. **Switch account** and **Sign out** are in the same place. The sign-in uses port
   1455, like `codex login`, so finish any codex sign-in first. When the account's dictation
   allowance runs out, the pill says "ChatGPT dictation limit reached"; switch provider or
-  account. This is a private interface and may stop working. Its vocabulary hint support is not verified. The
-  separate OpenAI transcription API's `keywords` setting is not sent to this interface.
-- **Deepgram** needs `deepgram.api_key`. Every other `deepgram.*` line is passed to Deepgram's
-  live streaming API as a parameter (model, language, formatting, key terms and so on); the
-  file lists them all with a short explanation.
+  account. This is a private interface and may stop working. SayIt2 does not send vocabulary
+  hints to it.
+- **Deepgram** needs `deepgram.api_key`. Options such as model, language, and formatting go
+  to the live streaming API. Vocabulary hints come from the shared list below.
 
 - **ElevenLabs** needs `elevenlabs.api_key` and defaults to `scribe_v3_live`. Set it up
   under **Settings… > ElevenLabs**. Use `transcript_edit` to give the model a formatting
@@ -68,20 +67,24 @@ file directly. Saved changes apply on the next dictation.
   very short dictations. If Scribe still rejects the final commit, SayIt2 inserts the words
   it recognized instead of retrying.
   The Settings page exposes the realtime options, including model, language, segmentation,
-  keyterms, and metadata. Leave the primary language blank for automatic detection; set it
+  and metadata. Leave the primary language blank for automatic detection; set it
   to `en` for English or `fa` for Persian if you want one language. Use multilingual mode
   on Scribe v3 Live when switching languages within one dictation. `no_verbatim` removes
   fillers and disfluencies; it is not a punctuation control. SayIt2 does not automatically
   replace Scribe's punctuation. Provider-side logging is separate from local telemetry;
   zero retention may require an enterprise plan.
 
-**Settings → Vocabulary** separates provider hints from local replacements. Deepgram Nova-3
-and ElevenLabs accept hints for terms you'd like them to recognize. Hints are not guarantees.
-Provider-side edits, such as Deepgram's `replace` and ElevenLabs' `transcript_edit`, are labeled
-in their provider tabs. For any provider, set a local `text.replace = example term => Example Term`
-rule in Vocabulary or the config file. There are no default rules. Matching is literal and
-case-sensitive, uses whole-word edges for words, and applies once to the final text only.
-The rules themselves are not sent to any provider.
+**Settings → General** holds settings shared across providers, including Typing Wait and
+one list of **Shared Vocabulary Hints** for models that support them.
+Enter one word or phrase per line, or repeat `vocabulary.hint = example term` in the config.
+SayIt2 sends the list to Deepgram Nova-3 and its older keyword-capable models, and to
+ElevenLabs Scribe v3 Live and v2 Realtime. Scribe v3 Live uses its keyterm library for longer
+lists. Provider limits and charges may apply. ChatGPT gets no hints, and hints never rewrite
+text locally. Old provider-specific hint entries are ignored; move their values to the shared
+list if you want to keep using them.
+
+SayIt2 does not perform local text replacements. Provider-side edits, such as Deepgram's
+`replace` and ElevenLabs' `transcript_edit`, are labeled in their provider tabs.
 
 ## Telemetry and usage
 

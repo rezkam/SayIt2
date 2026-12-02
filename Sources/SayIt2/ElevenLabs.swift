@@ -55,8 +55,20 @@ final class ElevenLabsStream: Transcriber {
         let redact = value("entity_redaction") != nil
         let diarize = enabled("diarize")
         let inferNames = enabled("infer_speaker_names")
-        let keyterms = options.filter { $0.name == "keyterms" }.compactMap(\.value)
-        keytermLibrary = options.filter { $0.name == "keyterm_library" }.compactMap(\.value)
+        let model = value("model_id")
+        let hints = config.vocabularyHints
+        var keyterms: [String] = []
+        keytermLibrary = []
+        if model == "scribe_v3_live" || model == "scribe_v2_realtime" {
+            if hints.count <= 50, hints.reduce(0, { $0 + $1.count }) <= 1000 {
+                keyterms = hints
+            } else if model == "scribe_v3_live", hints.count <= 10_000,
+                      hints.allSatisfy({ $0.count <= 50 }), hints.reduce(0, { $0 + $1.utf8.count }) <= 2_000_000 {
+                keytermLibrary = hints
+            } else {
+                throw invalid("Shorten the shared vocabulary for the selected ElevenLabs model")
+            }
+        }
         initialContext = previousText.isEmpty ? (value("previous_text") ?? "") : previousText
         guard ["manual", "vad", "turn_prediction"].contains(strategy), (edit?.count ?? 0) <= 2000 else {
             throw invalid("Check the ElevenLabs commit strategy and editing instruction")
@@ -70,7 +82,7 @@ final class ElevenLabsStream: Transcriber {
         if inferNames, !diarize || redact {
             throw invalid("ElevenLabs speaker names need speaker labels and no redaction")
         }
-        if value("model_id") == "scribe_v2_realtime", strategy == "turn_prediction" || enabled("multilang_mode") || diarize || !keytermLibrary.isEmpty {
+        if model == "scribe_v2_realtime", strategy == "turn_prediction" || enabled("multilang_mode") || diarize {
             throw invalid("Selected ElevenLabs options require Scribe v3 Live")
         }
         if let interval = value("keepalive_interval_ms"), !(Int(interval).map { (500...10000).contains($0) } ?? false) {
@@ -79,21 +91,16 @@ final class ElevenLabsStream: Transcriber {
         if let seconds = value("vad_silence_threshold_secs"), !(Double(seconds).map { (0.192...3).contains($0) } ?? false) {
             throw invalid("ElevenLabs VAD silence threshold must be 0.192 to 3 seconds")
         }
-        if keyterms.count > 50 || keyterms.reduce(0, { $0 + $1.count }) > 1000 {
-            throw invalid("ElevenLabs keyterms allow up to 50 terms and 1,000 characters")
-        }
-        if keytermLibrary.count > 10000 || keytermLibrary.contains(where: { $0.count > 50 }) ||
-            keytermLibrary.reduce(0, { $0 + $1.utf8.count }) > 2_000_000 {
-            throw invalid("ElevenLabs keyterm library exceeds provider limits")
-        }
         automatic = strategy != "manual"
         span?.setAttribute(key: "sayit2.stream.commit_strategy", value: strategy)
         replacementEvent = redact ? "redacted_transcript" : edit != nil ? "edited_transcript" : nil
-        let local = ["keyterm_library", "previous_text", "token"]
-        let query = options.filter { !local.contains($0.name) }
+        let query = options.filter { !["previous_text", "token"].contains($0.name) } +
+            keyterms.map { URLQueryItem(name: "keyterms", value: $0) }
         if redact { logTranscripts = false }
         var url = URLComponents(string: config.url(for: .elevenlabs))
         url?.queryItems = query
+        let encodedQuery = url?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        url?.percentEncodedQuery = encodedQuery
         guard let endpoint = url?.url, let key = config.key(for: .elevenlabs) else { throw invalid("Check the ElevenLabs key in Settings") }
         var request = URLRequest(url: endpoint)
         request.setValue(key, forHTTPHeaderField: "xi-api-key")

@@ -115,10 +115,12 @@ dictation in the ChatGPT desktop app.
   Brief ElevenLabs interim contractions are held in the preview, without changing the text
   the provider returned or the fallback text.
 - When done, the provider's final text is inserted once and wins over the live text. SayIt2
-  preserves punctuation and makes no automatic substitutions. The optional local rules in
-  Settings → Vocabulary apply to all providers and affect only the final text. No rules are
-  enabled by default, and the rules themselves are never sent to a provider. Provider hints
-  and server-side editing are separate and labeled in the provider settings.
+  preserves punctuation and does not perform local text replacements. Server-side editing is
+  separate and labeled in the provider settings.
+- Vocabulary hints are one shared list in Settings → General (`vocabulary.hint`, one word
+  or phrase per line). Only models with supported vocabulary APIs receive it: Deepgram Nova-3
+  and older keyword-capable models, and ElevenLabs Scribe v3 Live and v2 Realtime. ChatGPT
+  gets no hints. Hints are never applied locally, and per-provider hint entries are ignored.
 - On stop, ChatGPT waits for `transcript.final` and session close; Deepgram sends `CloseStream`
   and waits for final results followed by `Metadata`; ElevenLabs asks for a final commit and
   waits for `committed_transcript` and any enabled edit or redaction. The final commit is

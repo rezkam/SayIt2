@@ -83,37 +83,7 @@ struct Config {
         }
         return items
     }
-    private var replacements: [String] = []
-
-    /// Apply user rules once to the finished text, not to provider events or retry context.
-    func replaceInFinalText(_ text: String) -> String {
-        guard !replacements.isEmpty, !text.isEmpty else { return text }
-        var values: [String: String] = [:]
-        var patterns: [String] = []
-        func wordEdge(_ character: Character?) -> Bool {
-            guard let character else { return false }
-            return character.isLetter || character.isNumber || character == "_"
-        }
-        let word = #"[\p{L}\p{M}\p{N}\p{Pc}\u200C\u200D]"#
-        for rule in replacements {
-            guard let arrow = rule.range(of: "=>") else { continue }
-            let from = rule[..<arrow.lowerBound].trimmingCharacters(in: .whitespaces)
-            let to = rule[arrow.upperBound...].trimmingCharacters(in: .whitespaces)
-            guard !from.isEmpty, !to.isEmpty, values[from] == nil else { continue }
-            values[from] = to
-            let prefix = wordEdge(from.first) ? "(?<!\(word))" : ""
-            let suffix = wordEdge(from.last) ? "(?!\(word))" : ""
-            patterns.append(prefix + NSRegularExpression.escapedPattern(for: from) + suffix)
-        }
-        guard !patterns.isEmpty, let pattern = try? NSRegularExpression(pattern: patterns.joined(separator: "|")) else { return text }
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        let original = text as NSString
-        let output = NSMutableString(string: text)
-        for match in pattern.matches(in: text, range: range).reversed() {
-            if let to = values[original.substring(with: match.range)] { output.replaceCharacters(in: match.range, with: to) }
-        }
-        return output as String
-    }
+    private(set) var vocabularyHints: [String] = []
 
     /// When true, raw provider messages and final transcripts are written to the local logs.
     var telemetryTranscripts = false
@@ -128,17 +98,23 @@ struct Config {
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             FileManager.default.createFile(atPath: file.path, contents: Data(template.utf8), attributes: [.posixPermissions: 0o600])
         }
+        return parse((try? String(contentsOf: file, encoding: .utf8)) ?? "")
+    }
+
+    static func parse(_ text: String) -> Config {
         var config = Config()
-        for (key, value) in entries((try? String(contentsOf: file, encoding: .utf8)) ?? "") {
+        for (key, value) in entries(text) {
             if key == "provider" {
                 config.provider = Provider(rawValue: value) ?? config.provider
-            } else if key == "text.replace" {
-                config.replacements.append(value)
+            } else if key == "vocabulary.hint", !value.isEmpty {
+                config.vocabularyHints.append(value)
             } else if key == "text.insert_timeout" {
                 if let seconds = TimeInterval(value), seconds > 0 { config.insertTimeout = seconds }
             } else if key == "telemetry.transcripts" {
                 config.telemetryTranscripts = value.lowercased() == "true"
             } else if let dot = key.firstIndex(of: "."), let provider = Provider(rawValue: String(key[..<dot])), provider != .chatgpt {
+                // Reserve native hint parameters so custom options cannot bypass the shared list.
+                if ["deepgram.keyterm", "deepgram.keywords", "elevenlabs.keyterms", "elevenlabs.keyterm_library"].contains(key) { continue }
                 let name = String(key[key.index(after: dot)...])
                 if name == "api_key" {
                     config.keys[provider] = value.isEmpty ? nil : value
@@ -205,13 +181,12 @@ struct Config {
 
     # ---------- ChatGPT ----------
     # Uses SayIt2's own ChatGPT sign-in: Settings, ChatGPT account. The menu offers
-    # ChatGPT only while signed in. The stream has no verified vocabulary hint option. Use the optional local rules below.
+    # ChatGPT only while signed in. This stream does not receive vocabulary hints.
 
-    # ---------- Local replacements for all providers ----------
-    # No rules by default. One literal, case-sensitive rule per line. Words and phrases
-    # match at word edges, punctuation can match anywhere. If rules overlap at the same
-    # position, the first listed wins. Rules do not run again on their own output.
-    # text.replace = example term => Example Term
+    # ---------- Shared vocabulary hints ----------
+    # One word or phrase per line. Sent only to models with supported vocabulary APIs.
+    # Provider limits and charges may apply.
+    # vocabulary.hint = example term
 
     # ---------- Typing ----------
     # The text is typed only into the field where the dictation started. If focus is elsewhere
@@ -259,12 +234,6 @@ struct Config {
     # deepgram.dictation = true
     # deepgram.profanity_filter = true
 
-    # Vocabulary.
-    # Names, product terms and jargon to recognize better (Nova-3). One term per line,
-    # repeated as needed. No commas and no weights: the whole value is one term.
-    # Keep it to the 20 to 50 terms that matter.
-    # deepgram.keyterm = Deepgram
-    # deepgram.keyterm = routing number
     # Replace one term with another:
     # deepgram.replace = say it:SayIt
     # deepgram.search = phrase
@@ -287,7 +256,7 @@ struct Config {
     # Set by SayIt2 to match the audio it sends, and ignored here:
     # encoding = linear16, sample_rate = 16000, channels = 1.
     # Not useful for typing dictation: callback, callback_method, multichannel,
-    # diarize_model (speaker labels), keywords (models older than Nova-3).
+    # diarize_model (speaker labels).
 
     # ---------- ElevenLabs ----------
     elevenlabs.api_key =
@@ -300,8 +269,6 @@ struct Config {
     # elevenlabs.secondary_languages = fa
     # elevenlabs.multilang_mode = true
     # elevenlabs.include_language_detection = true
-    # elevenlabs.keyterms = example term
-    # elevenlabs.keyterm_library = example term
     # Optional first-chunk context sent to ElevenLabs. Keep it under 50 characters.
     # elevenlabs.previous_text = example context
     # elevenlabs.no_verbatim = true

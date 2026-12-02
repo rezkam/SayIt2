@@ -163,8 +163,7 @@ final class Dictation {
         guard !ended else { return }
         close()
         typist.insert("", for: job)
-        let text = config.replaceInFinalText(shown)
-        History.add(text, provider: provider.rawValue, outcome: "cancelled")
+        History.add(shown, provider: provider.rawValue, outcome: "cancelled")
         span.addEvent(name: "escape_cancelled")
         // Usage counts typed text, and nothing was typed.
         endSpan(reason: "cancelled", text: "", problem: nil)
@@ -339,11 +338,9 @@ final class Dictation {
         guard !ended else { return }
         close()
         // A replay that failed, or ended without text, leaves the earlier text as the best there is.
-        let raw = catchingUp && (problem != nil || currentText.isEmpty) ? shown : currentText
-        let text = config.replaceInFinalText(raw)
-        if text != raw { span.setAttribute(key: "sayit2.text.replaced", value: true) }
-        if !raw.isEmpty, !shownAtStop.isEmpty {
-            span.setAttribute(key: "sayit2.text.final_change", value: Self.change(from: shownAtStop, to: raw))
+        let text = catchingUp && (problem != nil || currentText.isEmpty) ? shown : currentText
+        if !text.isEmpty, !shownAtStop.isEmpty {
+            span.setAttribute(key: "sayit2.text.final_change", value: Self.change(from: shownAtStop, to: text))
         }
         Telemetry.event("dictation finished: \(String(format: "%.1f", seconds(captured))) s of audio, \(text.count) characters",
                         severity: problem == nil ? .info : .error, span: span)
