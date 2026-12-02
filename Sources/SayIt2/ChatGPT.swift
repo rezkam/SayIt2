@@ -13,7 +13,7 @@ final class ChatGPTStream: Transcriber {
 
     override func request() throws -> URLRequest {
         let login = try Credentials.chatGPT()
-        var request = URLRequest(url: URL(string: "wss://chatgpt.com/backend-api/dictation/stream?dictation_surface=composer&client_type=desktop")!)
+        var request = URLRequest(url: URL(string: "wss://chatgpt.com/backend-api/dictation/v2/stream?dictation_surface=composer&client_type=desktop")!)
         request.setValue("Bearer \(login.token)", forHTTPHeaderField: "Authorization")
         request.setValue(login.account, forHTTPHeaderField: "ChatGPT-Account-Id")
         request.setValue("Codex Desktop", forHTTPHeaderField: "originator")
