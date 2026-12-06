@@ -61,9 +61,24 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     private var loudness = [Int](repeating: 0, count: 121)
     /// When the previous buffer should have ended, on `queue`, to notice audio the device dropped.
     private var expectedNext: CMTime?
+    // The start of the recording, for the dictation span: when the key went down and when the
+    // audio began (system uptime), and how loud each of the first fifty 10 ms stretches was.
+    private var keyDown: TimeInterval = 0
+    private var openedAt: TimeInterval = 0
+    private var firstSampleAt: TimeInterval?
+    private var firstBufferAt: TimeInterval?
+    private var opening: [Float] = []   // dBFS, on the main queue
+    // The 10 ms stretch being measured, on `queue`.
+    private var stretchSize = 160
+    private var stretchFill = 0
+    private var stretchEnergy: Float = 0
+    private var stretchesLeft = 50
 
-    /// Records from the system default microphone.
-    func start(sampleRate: Double) throws {
+    /// Records from the system default microphone. `keyDown` is when the key was pressed.
+    func start(sampleRate: Double, keyDown: TimeInterval) throws {
+        self.keyDown = keyDown
+        openedAt = ProcessInfo.processInfo.systemUptime
+        stretchSize = Int(sampleRate / 100)
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             throw Problem(message: "Allow microphone access", retryable: false, errorType: "mic_permission")
         }
@@ -114,6 +129,19 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         span?.setAttribute(key: "sayit2.audio.rms_dbfs", value: 10 * log10(max(energy / Double(samples), 1e-10)))
         span?.setAttribute(key: "sayit2.audio.clipped_ratio", value: Double(clipped) / Double(samples))
         span?.setAttribute(key: "sayit2.audio.dropouts", value: dropouts)
+        if let firstSampleAt, let firstBufferAt {
+            // What a dictation loses at its start: the time from the key press to the first
+            // sample, plus how long the device then delivers silence (below -90 dBFS, which no
+            // room is) before it is live for good.
+            let liveAfter = Double((opening.lastIndex { $0 < -90 } ?? -1) + 1) / 100
+            span?.setAttribute(key: "sayit2.mic.start.event_delay_seconds", value: openedAt - keyDown)
+            span?.setAttribute(key: "sayit2.mic.start.first_sample_seconds", value: firstSampleAt - keyDown)
+            span?.setAttribute(key: "sayit2.mic.start.first_buffer_seconds", value: firstBufferAt - keyDown)
+            span?.setAttribute(key: "sayit2.mic.start.live_seconds", value: firstSampleAt - keyDown + liveAfter)
+            span?.setAttribute(key: "sayit2.audio.opening.muted_seconds", value: Double(opening.filter { $0 < -90 }.count) / 100)
+            span?.setAttribute(key: "sayit2.audio.opening.live_after_seconds", value: liveAfter)
+            span?.setAttribute(key: "sayit2.audio.opening.levels_dbfs", value: opening.map { String(Int($0.rounded())) }.joined(separator: " "))
+        }
         let floor = loudness(at: 0.1), speech = loudness(at: 0.9), snr = speech - floor
         span?.setAttribute(key: "sayit2.audio.noise_floor_dbfs", value: floor)
         span?.setAttribute(key: "sayit2.audio.speech_dbfs", value: speech)
@@ -214,6 +242,7 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         var silent = true
         var peak: Int32 = 0
         var clipped = 0
+        var stretches: [Float] = []
         pcm.withUnsafeBytes { bytes in
             for sample in bytes.bindMemory(to: Int16.self) {
                 if sample != 0 { silent = false }
@@ -222,6 +251,15 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
                 if magnitude >= 32767 { clipped += 1 }
                 let value = Float(sample) / 32768
                 energy += value * value
+                guard stretchesLeft > 0 else { continue }
+                stretchEnergy += value * value
+                stretchFill += 1
+                if stretchFill == stretchSize {
+                    stretches.append(10 * log10(max(stretchEnergy / Float(stretchSize), 1e-12)))
+                    stretchEnergy = 0
+                    stretchFill = 0
+                    stretchesLeft -= 1
+                }
             }
         }
         // A buffer that starts well after the previous one ended means the device dropped audio.
@@ -239,6 +277,11 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.observers.isEmpty else { return }
             self.lastAudio = Date()
+            if self.firstBufferAt == nil, start.isValid {
+                self.firstSampleAt = CMTimeGetSeconds(start)   // the host clock, the same as system uptime
+                self.firstBufferAt = ProcessInfo.processInfo.systemUptime
+            }
+            self.opening += stretches
             self.silentSince = silent ? (self.silentSince ?? Date()) : nil
             self.peak = max(self.peak, peak)
             self.clipped += clipped

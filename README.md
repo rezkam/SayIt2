@@ -95,6 +95,9 @@ Nothing is ever sent anywhere.
   `sayit2.stream`, `sayit2.auth.renew`, `sayit2.insert`), trace-linked logs, and Prometheus-style
   metric samples (name, labels, value, exemplar trace), kept for 90 days (logs: at most the newest 200,000 rows). The views `sessions`
   and `streams` give one row per dictation and per connection.
+  Each dictation also records how its recording started: the time from the key press to the
+  first captured sample and to audio that is no longer silent (`mic_first_sample_s`,
+  `mic_live_s`, `opening_muted_s`, and `opening_levels_dbfs` in `sessions`).
 - `~/.local/share/sayit2/usage_stats.json` keeps daily totals of recordings, audio seconds,
   words, and characters, broken down by model, language, hour of day, trigger mode, and target
   app bundle ID. Open **Dashboard…** in the menu bar to view a live yearly heatmap, peak hours,

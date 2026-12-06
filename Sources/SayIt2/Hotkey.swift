@@ -9,7 +9,8 @@ final class Hotkey {
     private static let escape: UInt16 = 53
     private static let deviceMask: UInt = 0x40  // Right Option bit in the device-dependent flags
 
-    var onPrepare: (() -> Void)?
+    /// Carries when the key went down, as system uptime, to measure how late the audio begins.
+    var onPrepare: ((_ keyDown: TimeInterval) -> Void)?
     var onAbandonPreparation: (() -> Void)?
     var onStart: ((_ handsFree: Bool) -> Void)?
     var onStop: ((_ releaseDelay: TimeInterval) -> Void)?
@@ -43,7 +44,7 @@ final class Hotkey {
                 // Modifier keys do not auto-repeat, so a second press means the key-up was missed.
                 if isDown { released() }
                 isDown = true
-                pressed()
+                pressed(at: event.timestamp)
             } else if isDown {
                 isDown = false
                 released()
@@ -69,7 +70,7 @@ final class Hotkey {
         pendingStop = nil
     }
 
-    private func pressed() {
+    private func pressed(at keyDown: TimeInterval) {
         cancelPendingStop()
         let state = recording()
         if state.active {
@@ -79,7 +80,7 @@ final class Hotkey {
         let handsFree = lastTap.map { Date().timeIntervalSince($0) <= 0.4 } ?? false
         lastTap = nil
         if handsFree {
-            onPrepare?()
+            onPrepare?(keyDown)
             startedHandsFree = true
             onStart?(true)
             return
@@ -100,7 +101,7 @@ final class Hotkey {
         }
         pendingStart = start
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: start)
-        onPrepare?()
+        onPrepare?(keyDown)
     }
 
     private func released() {

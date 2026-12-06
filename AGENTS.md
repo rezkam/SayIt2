@@ -195,7 +195,10 @@ dictation in the ChatGPT desktop app.
   `sayit2.insert` (text insertion and focus wait). The root also records the streaming signals
   research on streaming recognition recommends watching client side: release to final text,
   the largest send backlog, how much the final text differs from the live text at release,
-  and input peak, loudness, clipping, and dropouts. Rewrites are counted the same way for every
+  and input peak, loudness, clipping, and dropouts. It also records how a recording starts:
+  the time from the key press to the app handling it, to the first captured sample, and to
+  audio that is no longer silent (below -90 dBFS), with the loudness of each of the first
+  fifty 10 ms stretches. Rewrites are counted the same way for every
   provider: each time the shown text changes words it already showed (case and punctuation
   ignored), with the words changed, the largest rewrite, and sizes of 1, 2 to 3, and 4 or more
   words. Noise is estimated from per-buffer loudness: background is the quietest 10% of the

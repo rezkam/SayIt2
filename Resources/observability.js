@@ -99,6 +99,7 @@ const SIGNALS = [
   { key: "focusWait", group: "saturation", label: "Text waited for its field", fmt: fmtPct, calc: l => share(completed(l), s => s.focus_wait_s != null) },
   { key: "micRecoveries", group: "saturation", label: "Mic recoveries", fmt: fmtInt, calc: l => ({ value: sum(nums(l, "mic_recoveries")), n: l.length }) },
   { key: "dropouts", group: "saturation", label: "Mic dropouts", fmt: fmtInt, calc: l => { const v = nums(l, "mic_dropouts"); return { value: v.length ? sum(v) : null, n: v.length }; } },
+  { key: "micLive", group: "saturation", label: "Audio live after key press (p50)", hint: "From pressing the key to audio that is no longer silent: speech in this stretch is not recorded", better: "low", fmt: fmtS, calc: l => { const v = nums(l, "mic_live_s"); return { value: quantile(v, 0.5), n: v.length }; } },
   { key: "renewals", group: "saturation", label: "Sign-in renewals", fmt: fmtInt, calc: l => ({ value: sum(nums(l, "auth_renewals")), n: l.length }) },
   { key: "rewritesPer100", group: "speech", label: "Rewrites per 100 words", hint: "Times the shown text changed words it had already shown, per 100 final words", better: "low", fmt: v => v == null ? "-" : v.toFixed(1), calc: l => { const v = completed(l).filter(s => s.rewrite_words != null && s.words > 0); const words = sum(nums(v, "words")); return { value: words ? 100 * sum(nums(v, "revisions")) / words : null, n: v.length }; }, win: "rewrites its text least often" },
   { key: "churn", group: "speech", label: "Words rewritten per 100", hint: "Words changed after they were shown, per 100 final words: how much the first result differed", better: "low", fmt: v => v == null ? "-" : v.toFixed(1), calc: l => { const v = completed(l).filter(s => s.rewrite_words != null && s.words > 0); const words = sum(nums(v, "words")); return { value: words ? 100 * sum(nums(v, "rewrite_words")) / words : null, n: v.length }; }, win: "changes the fewest words after showing them" },
@@ -411,7 +412,7 @@ function pageErrors(groups, list, streams) {
 }
 
 function pageSaturation(groups) {
-  return panel('SATURATION <span class="accent">SIGNALS</span>', scoreTable(groups, ["backlog", "reconnects", "replay", "focusWait", "micRecoveries", "dropouts", "renewals"]),
+  return panel('SATURATION <span class="accent">SIGNALS</span>', scoreTable(groups, ["backlog", "reconnects", "replay", "focusWait", "micRecoveries", "dropouts", "micLive", "renewals"]),
     { sub: "HOW CLOSE THE CLIENT IS TO FALLING BEHIND" }) +
     '<div class="charts-2">' +
     panel("SEND BACKLOG P95", chart("sa-backlog", providerSeries(groups, l => quantile(nums(l, "backlog_max_s"), 0.95)), fmtS)) +
@@ -420,7 +421,7 @@ function pageSaturation(groups) {
     panel("MIC DROPOUTS", chart("sa-drop", providerSeries(groups, l => { const v = nums(l, "mic_dropouts"); return v.length ? sum(v) : null; }), fmtInt)) +
     '</div>' +
     '<div class="panel note"><strong>Reading saturation for a client app.</strong> The send backlog is audio captured but not yet sent; it grows while the connection is down and must be replayed. ' +
-    'Reconnects and replays show a flaky network or provider. Focus waits are finished text waiting for its field. Mic dropouts are gaps in the audio the device delivered.</div>';
+    'Reconnects and replays show a flaky network or provider. Focus waits are finished text waiting for its field. Mic dropouts are gaps in the audio the device delivered. Audio live after key press is how much of the start of a dictation is not recorded: the microphone takes time to open and then delivers silence for a moment.</div>';
 }
 
 const REWRITE_SIZES = [["rewrites_small", "1 word", "#a3e635"], ["rewrites_medium", "2 to 3 words", "#fb923c"], ["rewrites_large", "4 or more", "#ef4444"]];

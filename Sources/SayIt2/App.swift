@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         hotkey.recording = { [weak self] in (self?.recording != nil, self?.recording?.handsFree ?? false) }
         hotkey.releaseDebounce = { [weak self] in self?.recording?.releaseDebounce ?? 0 }
-        hotkey.onPrepare = { [weak self] in self?.prepareCapture() }
+        hotkey.onPrepare = { [weak self] keyDown in self?.prepareCapture(keyDown: keyDown) }
         hotkey.onAbandonPreparation = { [weak self] in self?.abandonCapture() }
         hotkey.onStart = { [weak self] handsFree in self?.start(handsFree: handsFree) }
         hotkey.onStop = { [weak self] delay in self?.recording?.stop(afterReleaseDelay: delay) }
@@ -64,11 +64,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refresh()
     }
 
-    private func prepareCapture() {
+    private func prepareCapture(keyDown: TimeInterval) {
         let config = Config.load()
         let mic = Result {
             let mic = Mic()
-            try mic.start(sampleRate: config.provider.sampleRate)
+            try mic.start(sampleRate: config.provider.sampleRate, keyDown: keyDown)
             return mic
         }
         preparedCapture = (config, mic)
