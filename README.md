@@ -1,8 +1,8 @@
 # SayIt2
 
 A minimal macOS menu bar dictation app. Hold Right Option and speak as soon as the pill
-appears above the Dock. That means microphone audio is reaching SayIt2, even if the provider
-is still connecting. Your words appear in the pill and are inserted when you stop.
+appears above the Dock. That means the microphone is recording real sound (one that was off
+starts with a moment of silence), even if the provider is still connecting. Your words appear in the pill and are inserted when you stop.
 No window, no sounds. Your clipboard stays unchanged unless you pick a Recent Texts menu item or click Copy in the dashboard.
 
 - **Hold** Right Option to dictate, release to finish.
@@ -74,7 +74,10 @@ file directly. Saved changes apply on the next dictation.
   replace Scribe's punctuation.
 
 **Settings → General** holds settings shared across providers, including Typing Wait, Hold Release
-Debounce (`hotkey.release_debounce_ms`, 100 ms by default), and
+Debounce (`hotkey.release_debounce_ms`, 100 ms by default), Keep Microphone Open
+(`mic.keep_open_seconds`, 30 by default: the microphone stays open that long after a dictation
+so the next one records its first word; the audio is discarded, the orange microphone
+indicator stays on, and Bluetooth headphones stay in call mode; 0 disables it), and
 one list of **Shared Vocabulary Hints** for models that support them.
 Enter one word or phrase per line, or repeat `vocabulary.hint = example term` in the config.
 SayIt2 sends the list to Deepgram Nova-3 and its older keyword-capable models, and to
@@ -97,7 +100,9 @@ Nothing is ever sent anywhere.
   and `streams` give one row per dictation and per connection.
   Each dictation also records how its recording started: the time from the key press to the
   first captured sample and to audio that is no longer silent (`mic_first_sample_s`,
-  `mic_live_s`, `opening_muted_s`, and `opening_levels_dbfs` in `sessions`).
+  `mic_live_s`, `opening_muted_s`, and `opening_levels_dbfs` in `sessions`), whether the
+  microphone was still open (`mic_warm`), when the pill appeared (`pill_s`), and whether you
+  were already speaking when the audio went live (`speech_at_start`, an estimate).
 - `~/.local/share/sayit2/usage_stats.json` keeps daily totals of recordings, audio seconds,
   words, and characters, broken down by model, language, hour of day, trigger mode, and target
   app bundle ID. Open **Dashboard…** in the menu bar to view a live yearly heatmap, peak hours,

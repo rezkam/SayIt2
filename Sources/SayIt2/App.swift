@@ -75,7 +75,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func abandonCapture() {
-        if let mic = try? preparedCapture?.mic.get() { mic.stop() }
+        // A tap may be the first of a double-tap: keep the microphone open across it.
+        if let (config, mic) = preparedCapture, let mic = try? mic.get() { mic.stop(keepOpen: min(config.micKeepOpen, 0.5)) }
         preparedCapture = nil
     }
 
@@ -108,7 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Telemetry.event("recording started: \(config.provider.id), hands-free \(handsFree)", span: dictation.span)
             dictation.start()
         } catch {
-            if let mic = try? mic.get() { mic.stop() }
+            if let mic = try? mic.get() { mic.stop(keepOpen: 0) }
             let message = (error as? Problem)?.message ?? "Could not start"
             if !(error is Problem) { Telemetry.event("could not start: \(message)", severity: .error) }
             indicator.flash(message)
@@ -119,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Brings the pill and the menu bar icon in line with what is going on.
     private func refresh() {
         if let recording {
-            indicator.show(!recording.hasAudio ? .hidden : recording.handsFree ? .handsFree : .listening)
+            indicator.show(!recording.isLive ? .hidden : recording.handsFree ? .handsFree : .listening)
         } else if !dictations.isEmpty {
             indicator.show(.finishing)
         } else if typist.isBusy {
@@ -127,7 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             indicator.show(.hidden)
         }
-        if recording?.hasAudio == true {
+        if recording?.isLive == true {
             if iconTimer == nil {
                 iconTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.animateIcon() }

@@ -846,6 +846,10 @@
             <input type="number" data-key="hotkey.release_debounce_ms" min="0" max="1000" step="10" placeholder="100">
             <span class="hint">How long Right Option must stay released in hold mode before stopping, so brief key bounces do not split a recording. Set 0 to disable.</span>
           </label>
+          <label class="field">Keep Microphone Open (Seconds)
+            <input type="number" data-key="mic.keep_open_seconds" min="0" max="600" step="1" placeholder="30">
+            <span class="hint">How long the microphone stays open after a dictation, so the next one records its first word. Audio in this time is discarded; the orange microphone indicator stays on and Bluetooth headphones stay in call mode. Set 0 to disable.</span>
+          </label>
         </div>
       </div>
     </div>

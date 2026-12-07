@@ -77,7 +77,8 @@ dictation in the ChatGPT desktop app.
   The microphone starts opening on key-down.
   Opening audio stays in memory until the gesture is confirmed; an unconfirmed tap or Option
   shortcut discards it without contacting a transcription provider. The recording pill and
-  menu bar bars appear only after the dictation has buffered microphone audio.
+  menu bar bars appear only once the microphone delivers real sound: on a microphone that was
+  off, after the silence it starts with.
 - Another key pressed with Right Option (an Option symbol) cancels silently if nothing was
   recognized yet; otherwise the dictation finishes and inserts its text.
 - No time limit on a dictation.
@@ -104,6 +105,10 @@ dictation in the ChatGPT desktop app.
   to end a dictation. A missing edit falls back to the original. Redaction mode hides raw
   partials and skips raw provider logs. If redaction fails, it inserts a marker instead of
   unredacted text. Metadata is not typed.
+- After a dictation the microphone stays open for `mic.keep_open_seconds` (30 by default, 0 to
+  disable) so the next dictation records its first word; an unconfirmed tap keeps it open for
+  at most 0.5 s, for a double-tap. Audio captured in that time is discarded, never sent or
+  stored. The orange microphone indicator stays on meanwhile.
 - Microphone: the system default. If it is lost mid-dictation, recording switches to the current
   system default without a message. Only real problems, such as a muted microphone, are shown.
 - Audio formats match the working reference apps: ChatGPT PCM16 48 kHz mono, Base64 in JSON;
@@ -198,7 +203,9 @@ dictation in the ChatGPT desktop app.
   and input peak, loudness, clipping, and dropouts. It also records how a recording starts:
   the time from the key press to the app handling it, to the first captured sample, and to
   audio that is no longer silent (below -90 dBFS), with the loudness of each of the first
-  fifty 10 ms stretches. Rewrites are counted the same way for every
+  fifty 10 ms stretches, whether the microphone was still open from the dictation before,
+  when the pill appeared, and whether speech was already under way when the audio went live
+  (an estimate of a cut first word). Rewrites are counted the same way for every
   provider: each time the shown text changes words it already showed (case and punctuation
   ignored), with the words changed, the largest rewrite, and sizes of 1, 2 to 3, and 4 or more
   words. Noise is estimated from per-buffer loudness: background is the quietest 10% of the
@@ -242,6 +249,13 @@ Measured with synthetic speech and one public-domain Persian clip, not a real vo
   left clean synthetic speech intact, but on real room noise from a Bluetooth headset ChatGPT
   invented text from the processed audio (2 of 6 recordings, with or without added gain) and
   from none of 5 raw recordings. A user dictation with it produced unrelated text. Removed.
+- The built-in microphone, started from off, delivers its first sample 50 to 110 ms after the
+  start call, then fades to exact silence for about 110 ms and fades back in: usable audio
+  begins 230 to 280 ms after the key press, whatever the capture API, sample rate, or session
+  reuse (16 of 16 starts, and 5 each per variant). Started while another capture session has
+  the device running, it delivers sound from 40 to 52 ms with no silence. The device stops
+  with the last session: a 0.3 s gap brings the silence back. This is why the microphone
+  stays open after a dictation.
 - Recording from Bluetooth headphones' microphone puts them in call mode (playback drops from
   44.1 kHz until recording ends). Expected for every app.
 - Retries: a replay can produce live text and still fail again, so the reconnect count per

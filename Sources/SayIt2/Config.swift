@@ -113,6 +113,8 @@ struct Config {
     var insertTimeout: TimeInterval = 60
     /// Seconds a hold-mode Right Option release must last before ending the recording.
     var releaseDebounce: TimeInterval = 0.1
+    /// Seconds the microphone stays open after a dictation, so the next one starts without delay.
+    var micKeepOpen: TimeInterval = 30
 
     static let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/sayit2/config")
 
@@ -136,6 +138,8 @@ struct Config {
                 if let seconds = TimeInterval(value), seconds > 0 { config.insertTimeout = seconds }
             } else if key == "hotkey.release_debounce_ms" {
                 if let ms = TimeInterval(value), (0...1000).contains(ms) { config.releaseDebounce = ms / 1000 }
+            } else if key == "mic.keep_open_seconds" {
+                if let seconds = TimeInterval(value), (0...600).contains(seconds) { config.micKeepOpen = seconds }
             } else if key == "telemetry.transcripts" {
                 config.telemetryTranscripts = value.lowercased() == "true"
             } else if let dot = key.firstIndex(of: "."), let provider = Provider(rawValue: String(key[..<dot])), provider != .chatgpt {
@@ -224,6 +228,13 @@ struct Config {
     # Milliseconds a hold-mode Right Option release must last before ending the recording.
     # Filters brief key bounces without splitting a dictation. Set 0 to disable.
     hotkey.release_debounce_ms = 100
+
+    # ---------- Microphone ----------
+    # Seconds the microphone stays open after a dictation. A microphone that was off records
+    # silence for its first quarter second or so, which cuts off the first word; one that is
+    # still open records at once. Audio captured in this time is discarded. The orange
+    # microphone indicator stays on, and Bluetooth headphones stay in call mode. Set 0 to disable.
+    mic.keep_open_seconds = 30
 
     # ---------- Deepgram ----------
     deepgram.api_key =

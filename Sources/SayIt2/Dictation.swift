@@ -13,7 +13,8 @@ final class Dictation {
     /// A problem worth showing in the pill while recording, such as a silent microphone.
     var onNotice: ((String) -> Void)?
     private(set) var isRecording = true
-    private(set) var hasAudio = false
+    /// The microphone delivers real sound; before that the pill stays hidden.
+    private(set) var isLive = false
     var onMicReady: (() -> Void)?
     var onLevel: ((Float) -> Void)?
     /// The newest live text, for the pill.
@@ -93,11 +94,7 @@ final class Dictation {
             guard let self, self.capturing else { return }
             self.captured += data.count
             self.audio.append(data)
-            if !self.hasAudio {
-                self.hasAudio = true
-                self.span.addEvent(name: "mic_first_audio")
-                self.onMicReady?()
-            }
+            if self.captured == data.count { self.span.addEvent(name: "mic_first_audio") }
             self.onLevel?(level)
         }
         mic.onInterrupted = { [weak self] in
@@ -106,6 +103,16 @@ final class Dictation {
             self.stop()
         }
         mic.onNotice = { [weak self] notice in self?.onNotice?(notice) }
+        mic.onLive = { [weak self] in
+            guard let self else { return }
+            self.isLive = true
+            self.span.addEvent(name: "mic_live")
+            self.onMicReady?()
+        }
+        if mic.isLive {
+            isLive = true
+            span.addEvent(name: "mic_live")
+        }
     }
 
     private static func failStart(span: Span, error: Error) -> Problem {
@@ -144,13 +151,13 @@ final class Dictation {
         if remaining == 0 {
             capturing = false
             span.addEvent(name: "mic_stopped")
-            mic.stop()
+            mic.stop(keepOpen: config.micKeepOpen)
         } else {
             DispatchQueue.main.asyncAfter(deadline: .now() + remaining) { [weak self] in
                 guard let self, self.capturing else { return }
                 self.capturing = false
                 self.span.addEvent(name: "mic_stopped")
-                self.mic.stop()
+                self.mic.stop(keepOpen: config.micKeepOpen)
             }
         }
     }
@@ -447,7 +454,7 @@ final class Dictation {
         isRecording = false
         capturing = false
         timer?.invalidate()
-        mic.stop()
+        mic.stop(keepOpen: config.micKeepOpen)
         stream?.cancel()
         stream = nil
     }

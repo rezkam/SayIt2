@@ -22,6 +22,10 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     private var openingLevel: Float = 0
     /// A problem the user should know about, such as a muted microphone, on the main queue.
     var onNotice: ((String) -> Void)?
+    /// The audio is real sound: the silence a microphone delivers while it starts is over. On
+    /// the main queue.
+    var onLive: (() -> Void)?
+    private(set) var isLive = false
     /// The microphone stopped working and nothing could replace it, on the main queue.
     var onInterrupted: (() -> Void)?
     /// The dictation span to attach mic logs and events to.
@@ -40,6 +44,12 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     private let queue = DispatchQueue(label: "sayit2.microphone")
     private var observers: [NSObjectProtocol] = []
     private var pendingStart: DispatchWorkItem?
+    /// The microphone left running after its dictation, its audio discarded, so that a dictation
+    /// soon after starts on a running device: a stopped built-in microphone delivers about
+    /// 0.2 s of silence when it starts. On the main queue.
+    nonisolated(unsafe) private static var kept: Mic?
+    private var release: DispatchWorkItem?
+    private var warm = false   // started while a kept microphone was delivering sound
     /// The microphone recording, or about to after a recovery. On the main queue, for the
     /// disconnect notice.
     private var inUse: AVCaptureDevice?
@@ -67,6 +77,7 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     private var openedAt: TimeInterval = 0
     private var firstSampleAt: TimeInterval?
     private var firstBufferAt: TimeInterval?
+    private var liveAt: TimeInterval?
     private var opening: [Float] = []   // dBFS, on the main queue
     // The 10 ms stretch being measured, on `queue`.
     private var stretchSize = 160
@@ -77,6 +88,7 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     /// Records from the system default microphone. `keyDown` is when the key was pressed.
     func start(sampleRate: Double, keyDown: TimeInterval) throws {
         self.keyDown = keyDown
+        warm = Mic.kept?.isLive == true
         openedAt = ProcessInfo.processInfo.systemUptime
         stretchSize = Int(sampleRate / 100)
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
@@ -115,13 +127,24 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         queue.async(execute: start)  // can take a moment; keep the main thread free
     }
 
-    func stop() {
+    /// Ends the recording. The microphone stays open for `keepOpen` seconds for a dictation
+    /// that follows; what it captures meanwhile is discarded.
+    func stop(keepOpen: TimeInterval) {
+        guard !observers.isEmpty else { return }
         pendingStart?.cancel()
         pendingStart = nil
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         openingAudio = Data()
-        queue.async { [session] in session.stopRunning() }
+        if keepOpen > 0 {
+            if Mic.kept !== self { Mic.kept?.shutDown() }
+            Mic.kept = self
+            let release = DispatchWorkItem { [self] in shutDown() }
+            self.release = release
+            DispatchQueue.main.asyncAfter(deadline: .now() + keepOpen, execute: release)
+        } else {
+            shutDown()
+        }
         guard samples > 0 else { return }
         // Level and clipping, as research on streaming recognition suggests: clipped or silent
         // input explains bad text better than any provider metric.
@@ -129,6 +152,7 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         span?.setAttribute(key: "sayit2.audio.rms_dbfs", value: 10 * log10(max(energy / Double(samples), 1e-10)))
         span?.setAttribute(key: "sayit2.audio.clipped_ratio", value: Double(clipped) / Double(samples))
         span?.setAttribute(key: "sayit2.audio.dropouts", value: dropouts)
+        let floor = loudness(at: 0.1), speech = loudness(at: 0.9), snr = speech - floor
         if let firstSampleAt, let firstBufferAt {
             // What a dictation loses at its start: the time from the key press to the first
             // sample, plus how long the device then delivers silence (below -90 dBFS, which no
@@ -141,8 +165,16 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
             span?.setAttribute(key: "sayit2.audio.opening.muted_seconds", value: Double(opening.filter { $0 < -90 }.count) / 100)
             span?.setAttribute(key: "sayit2.audio.opening.live_after_seconds", value: liveAfter)
             span?.setAttribute(key: "sayit2.audio.opening.levels_dbfs", value: opening.map { String(Int($0.rounded())) }.joined(separator: " "))
+            span?.setAttribute(key: "sayit2.mic.start.warm", value: warm)
+            if let liveAt { span?.setAttribute(key: "sayit2.mic.start.pill_seconds", value: liveAt - keyDown) }
+            // Speech already under way when the audio went live means its beginning was not
+            // recorded: the 50 ms after the fade-in are well above the background. An estimate.
+            let from = Int(liveAfter * 100) + 2
+            if opening.count >= from + 5 {
+                let early = Double(opening[from..<from + 5].reduce(0, +)) / 5
+                span?.setAttribute(key: "sayit2.audio.opening.speech_at_start", value: early - loudness(at: 0.1, audible: true) >= 15)
+            }
         }
-        let floor = loudness(at: 0.1), speech = loudness(at: 0.9), snr = speech - floor
         span?.setAttribute(key: "sayit2.audio.noise_floor_dbfs", value: floor)
         span?.setAttribute(key: "sayit2.audio.speech_dbfs", value: speech)
         span?.setAttribute(key: "sayit2.audio.snr_db", value: snr)
@@ -150,11 +182,20 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         span?.setAttribute(key: "sayit2.audio.noise", value: speech < -50 ? "weak_input" : snr >= 30 ? "low" : snr >= 20 ? "moderate" : "high")
     }
 
+    private func shutDown() {
+        release?.cancel()
+        release = nil
+        if Mic.kept === self { Mic.kept = nil }
+        queue.async { [session] in session.stopRunning() }
+    }
+
     /// The loudness below which `fraction` of the buffers fall, in dBFS.
-    private func loudness(at fraction: Double) -> Double {
-        let total = loudness.reduce(0, +)
+    /// `audible` leaves out the silence a starting microphone delivers.
+    private func loudness(at fraction: Double, audible: Bool = false) -> Double {
+        let last = audible ? 90 : loudness.count - 1
+        let total = loudness[...last].reduce(0, +)
         var seen = 0
-        for bin in stride(from: loudness.count - 1, through: 0, by: -1) {
+        for bin in stride(from: last, through: 0, by: -1) {
             seen += loudness[bin]
             if Double(seen) >= fraction * Double(total) { return -Double(bin) }
         }
@@ -280,8 +321,17 @@ final class Mic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
             if self.firstBufferAt == nil, start.isValid {
                 self.firstSampleAt = CMTimeGetSeconds(start)   // the host clock, the same as system uptime
                 self.firstBufferAt = ProcessInfo.processInfo.systemUptime
+                Mic.kept?.shutDown()   // this recording keeps the device running from here
             }
             self.opening += stretches
+            // Live on a running device at once; otherwise once sound follows the starting
+            // silence, or 0.1 s passed without any. After 0.5 s in any case (a muted microphone).
+            if !self.isLive, self.warm || self.opening.count >= 50
+                || (self.opening.last ?? -120) >= -90 && (self.opening.count >= 10 || self.opening.contains { $0 < -90 }) {
+                self.isLive = true
+                self.liveAt = ProcessInfo.processInfo.systemUptime
+                self.onLive?()
+            }
             self.silentSince = silent ? (self.silentSince ?? Date()) : nil
             self.peak = max(self.peak, peak)
             self.clipped += clipped
