@@ -143,7 +143,9 @@ dictation in the ChatGPT desktop app.
   target app quit, it waits for that app to be opened again and to finish launching. Every
   wait ends after `text.insert_timeout` seconds; then the text is discarded with a short
   message in the pill. Text is not queued: starting another dictation discards text still
-  waiting for its field.
+  waiting for its field. Text that becomes ready while a newer dictation is still recording
+  or being transcribed (after a slow replay, for example) is inserted if its field has focus,
+  and otherwise waits for it until the newer dictation's text is ready.
 - If a dictation fails, SayIt2 still attempts to insert the best text received. A failure,
   focus wait, timeout, or superseded insertion never changes the clipboard.
 - Every dictation with text is kept in the recent texts: inserted, failed, discarded, or
@@ -163,6 +165,10 @@ dictation in the ChatGPT desktop app.
   replaying audio without a dependable boundary.
 - Connection failures, timeouts, expired sign-ins, and microphone loss always return the app to
   a clean idle state with a short message in the pill.
+- A lost connection that is retried shows "Connection lost, reconnecting" while recording. If
+  the audio is still being sent again at release, the pill says about how long catching up
+  takes. ChatGPT confirms text only at the end of a session, so a drop replays the whole
+  dictation at 3.2x.
 
 **Telemetry and usage records**
 - One SQLite database in the system library, `~/.local/share/sayit2/telemetry.sqlite`, rows kept

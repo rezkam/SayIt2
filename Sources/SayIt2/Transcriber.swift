@@ -195,7 +195,11 @@ class Transcriber: NSObject, URLSessionWebSocketDelegate {
         var detail = "stream failed: http \(status), ws \(closeCode)"
         if let reason, !reason.isEmpty { detail += " (\(String(reason.prefix(120))))" }
         if let dgError, !dgError.isEmpty { detail += " [\(String(dgError.prefix(160)))]" }
-        if let urlError = error as? URLError { detail += " [URLError \(urlError.code.rawValue)]" }
+        if let error = error as NSError? {
+            // Why the socket ended, such as NSPOSIXErrorDomain 57 (not connected) or NSURLErrorDomain -1005.
+            detail += " [\(error.domain) \(error.code)]"
+            span?.setAttribute(key: "sayit2.stream.error.detail", value: "\(error.domain) \(error.code)")
+        }
         Telemetry.event(detail, severity: .error, span: span)
         end(closed(status: status, closeCode: closeCode, reason: reason))
     }

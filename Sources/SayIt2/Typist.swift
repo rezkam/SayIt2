@@ -9,7 +9,8 @@ let syntheticEventTag: Int64 = 0x5341_5932
 /// at the end. Text is sent as Unicode key events, never through the clipboard. While focus is
 /// somewhere else, insertion waits for it to come back, up to the job's time limit; then the
 /// text is discarded. Text is not queued: starting another dictation discards text still
-/// waiting for its field. The text remains in Recent Texts.
+/// waiting for its field, and text that becomes ready while a newer dictation is under way
+/// waits only until that one's text is ready. The text remains in Recent Texts.
 @MainActor
 final class Typist {
     final class Job {
@@ -25,6 +26,8 @@ final class Typist {
         fileprivate var waitStart: Date?
         fileprivate var waitedSeconds: Double = 0
         fileprivate var waited = false
+        /// Why the last focus check kept the text waiting, for the insert span.
+        fileprivate var blocker = ""
         /// The recent-texts entry holding this job's text, marked if the text is discarded.
         var recentID: String?
         fileprivate var relaunched = false
@@ -77,6 +80,7 @@ final class Typist {
             span.setAttribute(key: "sayit2.insert.waited", value: job.waited)
             if job.waited { span.setAttribute(key: "sayit2.insert.wait.seconds", value: job.waitedSeconds) }
             span.setAttribute(key: "error.type", value: reason)
+            if !job.blocker.isEmpty { span.setAttribute(key: "sayit2.insert.blocked_by", value: job.blocker) }
             span.status = .error(description: "text discarded: \(reason)")
             span.end()
         }
@@ -113,9 +117,11 @@ final class Typist {
 
     /// Whether keyboard focus is still in the field this job started in.
     private static func isFocused(_ job: Job) -> Bool {
+        job.blocker = "other_app"
         guard focusedApp() == job.app else { return false }
         // An app that exposed no field at the start can only be checked as a whole.
         guard let field = job.field else { return true }
+        job.blocker = "no_focused_element"
         guard let current = element(kAXFocusedUIElementAttribute, of: AXUIElementCreateSystemWide()) else { return false }
         if CFEqual(current, field) { return true }
         // Some apps hand out a new object for the same field, so ask the original whether it has focus.
@@ -129,12 +135,15 @@ final class Typist {
             return true
         case .cannotComplete:
             // The app did not answer in time; wait and try again.
+            job.blocker = "app_not_answering"
             return false
         case .success:
+            job.blocker = "other_field"
             if let focused = value as? Bool { return focused }
             fallthrough
         default:
             // The element cannot say whether it has focus; a different window is certainly a different field.
+            job.blocker = "other_window"
             if let original = element(kAXWindowAttribute, of: field), let now = element(kAXWindowAttribute, of: current) {
                 return CFEqual(original, now)
             }
@@ -159,14 +168,16 @@ final class Typist {
                     for pending in jobs where pending.text != nil && !blockedByEarlier(pending) && pending.waitStart == nil {
                         pending.waitStart = Date()
                         pending.waited = true
-                        pending.insertSpan?.addEvent(name: "focus_wait_started")
+                        pending.insertSpan?.addEvent(name: "focus_wait_started", attributes: ["blocked_by": .string(pending.blocker)])
                         Telemetry.event("waiting for target field focus", severity: .warn, span: pending.insertSpan)
                     }
-                    // Text waits only while it is the newest dictation and within its time limit.
+                    // Text waits within its time limit, and only until a newer dictation's text is
+                    // ready: one that is still recording or being transcribed does not end the wait.
                     for pending in jobs where !blockedByEarlier(pending) {
                         guard let text = pending.text, pending.sent < text.count else { continue }
                         let waited = pending.waitedSeconds + Date().timeIntervalSince(pending.waitStart ?? Date())
-                        if pending !== jobs.last && pending.sent == 0 {
+                        let newerReady = jobs.drop { $0 !== pending }.dropFirst().contains { $0.text != nil }
+                        if newerReady && pending.sent == 0 {
                             discard(pending, reason: "superseded")
                         } else if waited >= pending.timeout {
                             discard(pending, reason: "focus_timeout")

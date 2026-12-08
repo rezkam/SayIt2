@@ -145,6 +145,10 @@ final class Dictation {
         shownAtStop = shown
         span.addEvent(name: "recording_stopped")
         onStopped?()
+        // After a reconnect the audio is sent again, which takes a while; say so, or the wait
+        // looks like a hang.
+        let behind = seconds(audio.count - sent) / (Double(provider.framesPerTick) * seconds(provider.frameBytes) / 0.04)
+        if behind >= 3 { onNotice?("Reconnected, catching up: about \(Int(behind.rounded())) s") }
         // The end of the last word is still travelling through the audio buffers when the key
         // is released, so the microphone stays open a moment longer.
         let remaining = max(0, 0.2 - delay)
@@ -345,6 +349,7 @@ final class Dictation {
         // again, so progress must not reset this count, or a failing dictation never ends.
         guard willRetry else { return complete(problem: problem) }
         catchingUp = true
+        if isRecording { onNotice?("Connection lost, reconnecting") }
         let delay: TimeInterval = [0.5, 2, 5][failures - 1]
         span.addEvent(name: "retry_scheduled", attributes: [
             "attempt": .int(failures + 1), "delay_seconds": .double(delay),

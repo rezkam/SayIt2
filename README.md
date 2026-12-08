@@ -16,7 +16,8 @@ No window, no sounds. Your clipboard stays unchanged unless you pick a Recent Te
   system default microphone and recovers to the current default if it is unplugged.
 - If focus has left the text field when the text is ready (another app, window, or field),
   SayIt2 waits for that field to regain focus. After `text.insert_timeout` seconds (60 by
-  default), or when you start another dictation, it stops waiting. The text stays in **Recent Texts**.
+  default), or when you start another dictation, it stops waiting. Text that only becomes ready
+  during a newer dictation waits until that dictation's text is ready. The text stays in **Recent Texts**.
 
 ## Install
 
